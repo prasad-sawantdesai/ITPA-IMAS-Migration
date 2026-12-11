@@ -203,3 +203,116 @@ def test_mcp_round_trip(lake_dir, monkeypatch):
             assert json.loads(text)[0]["column"] == IP
 
     asyncio.run(run())
+
+
+# ---------------------------------------------------------------- remote access: HTTP server, host check, F5 bridge
+
+import http.server  # noqa: E402
+import os  # noqa: E402
+import pickle  # noqa: E402
+import socket  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+
+import requests  # noqa: E402
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture(scope="module")
+def http_url(lake_dir):
+    """itpea-mcp served over streamable HTTP on a local port, as in the container."""
+    pytest.importorskip("mcp")
+    uvicorn = pytest.importorskip("uvicorn")
+    from itpea_mcp import server as srv
+
+    srv.LAKE = Lake(lake_dir, "cc-by")
+    app = srv.server.streamable_http_app(streamable_http_path="/mcp", stateless_http=True, json_response=True,
+                                         transport_security=srv.transport_security())
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.05)
+    yield f"http://127.0.0.1:{port}/mcp"
+    server.should_exit = True
+    thread.join(5)
+
+
+INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}}
+HEADERS = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+
+
+def test_http_host_check(http_url):
+    ok = requests.post(http_url, json=INIT, headers=HEADERS, timeout=10)
+    assert ok.status_code == 200 and ok.json()["result"]["serverInfo"]["name"] == "itpea-mcp"
+    public = requests.post(http_url, json=INIT, headers={**HEADERS, "Host": "itpea-db.iter.org"}, timeout=10)
+    assert public.status_code == 200  # as forwarded by the landing nginx
+    foreign = requests.post(http_url, json=INIT, headers={**HEADERS, "Host": "attacker.example"}, timeout=10)
+    assert foreign.status_code in (400, 403, 421)  # DNS-rebinding protection
+
+
+def _cookie_file(tmp_path) -> pathlib.Path:
+    jar = requests.cookies.RequestsCookieJar()
+    jar.set("MRHSession", "test-session", domain="127.0.0.1", path="/")
+    path = tmp_path / "itpa-cookies.pkl"
+    path.write_bytes(pickle.dumps(jar))
+    return path
+
+
+def _bridge_params(url: str, cookies: pathlib.Path):
+    from mcp.client.client import StdioServerParameters
+
+    return StdioServerParameters(command=sys.executable,
+                                 args=["-m", "itpa_imas_migration.itpea_mcp_bridge", "--url", url, "--cookies", str(cookies)],
+                                 env={**os.environ, "PYTHONPATH": os.pathsep.join([str(REPO / "src"), os.environ.get("PYTHONPATH", "")])})
+
+
+def test_bridge_round_trip(http_url, tmp_path):
+    from mcp.client.client import Client
+
+    async def run():
+        async with Client(_bridge_params(http_url, _cookie_file(tmp_path))) as c:
+            assert len((await c.list_tools()).tools) == 6
+            r = await c.call_tool("summarize", {"columns": [IP], "datasets": ["p_lh_metal"], "group_by": ["machine"]})
+            assert not r.is_error and [g["time_slices"] for g in r.structured_content["groups"]] == [2, 2]
+            r = await c.call_tool("query", {"sql": "DROP TABLE p_lh_metal"})
+            assert r.is_error and "SELECT" in r.content[0].text
+
+    asyncio.run(run())
+
+
+class _F5Login(http.server.BaseHTTPRequestHandler):
+    """Stands for the F5 when the session has expired: every request is redirected to its login page."""
+
+    def do_POST(self):  # noqa: N802
+        self.send_response(302)
+        self.send_header("Location", "/my.policy")
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+def test_bridge_expired_session(tmp_path):
+    from itpa_imas_migration.itpea_mcp_bridge import Bridge
+
+    f5 = http.server.HTTPServer(("127.0.0.1", 0), _F5Login)
+    threading.Thread(target=f5.serve_forever, daemon=True).start()
+    try:
+        b = Bridge(f"http://127.0.0.1:{f5.server_port}/mcp", _cookie_file(tmp_path), "itpa")
+        err = b.handle(INIT)["error"]["message"]
+        assert "expired" in err and "simdb remote itpa version" in err
+        assert b.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None  # no answer to notifications
+    finally:
+        f5.shutdown()
+    missing = Bridge("http://127.0.0.1:9/mcp", tmp_path / "none.pkl", "itpa").handle(INIT)
+    assert "missing" in missing["error"]["message"]

@@ -8,6 +8,7 @@ A static page plus a small nginx reverse proxy that puts the whole service behin
 | `/dashboard/` | SimDB dashboard (default `host.docker.internal:80`) |
 | `/scenarios/api/` (also `/api`, `/scenarios`, `/swaggerui`) | SimDB server (default `host.docker.internal:5000`), with the prefix stripped and passed as `X-Forwarded-Prefix` |
 | `/explore/` | explorer page (`site/explore/`): filters, scatter plot and table of every time slice, from `/data/explorer.json`; each point links to `/dashboard/uuid/<uuid>`. Plotly is self-hosted in `site/explore/vendor/` (MIT) |
+| `/mcp` | MCP server for AI agents (`../itpea-mcp`), on the `itpea-landing` Docker network; clients connect with `itpea-mcp-bridge` |
 | `/data/` | Parquet tables of the migrated datasets (`/srv/itpa-lake`, written by [`../lake`](../lake/README.md)), GET only |
 
 `nginx/templates/internal.conf.template` adds a read-only SimDB API on port 8090, reachable only from

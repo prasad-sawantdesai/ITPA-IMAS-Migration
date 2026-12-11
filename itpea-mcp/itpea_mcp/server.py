@@ -8,6 +8,11 @@ streamable HTTP at /mcp. Configuration (environment):
                         are always available                 (default cc-by)
     ITPEA_PUBLIC_URL    base of links in results             (default https://itpea-db.iter.org)
     ITPEA_MCP_HOST/PORT listen address                       (default 0.0.0.0:8095)
+    ITPEA_MCP_ALLOWED_HOSTS  Host headers accepted (DNS-rebinding protection), comma-separated
+                        (default: the public host of ITPEA_PUBLIC_URL, localhost:*, 127.0.0.1:*, itpea-mcp:*)
+
+Remote clients reach it through the F5 and the landing nginx (https://itpea-db.iter.org/mcp), with the local
+stdio bridge `itpea-mcp-bridge` (src/itpa_imas_migration/itpea_mcp_bridge.py), which adds the user's F5 session.
 """
 
 import json
@@ -17,6 +22,7 @@ from typing import Any, Literal, Optional
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.transport_security import TransportSecuritySettings
 
 from . import __version__, links
 from .lake import DATASETS, Lake, LakeError
@@ -201,11 +207,22 @@ def reproduce_paper_subset(dataset: str) -> str:
     )
 
 
+def transport_security() -> TransportSecuritySettings:
+    """Accept only the expected Host headers: the public name (requests forwarded by the landing nginx), the
+    container name on the Docker network and localhost (`make check` on the VM)."""
+    public = PUBLIC_URL.split("://", 1)[-1].split("/", 1)[0]
+    default = f"{public},{public}:*,localhost:*,127.0.0.1:*,itpea-mcp:*"
+    hosts = [h.strip() for h in os.environ.get("ITPEA_MCP_ALLOWED_HOSTS", default).split(",") if h.strip()]
+    return TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=hosts, allowed_origins=[f"https://{public}"])
+
+
 def main() -> None:
     import uvicorn
 
     LAKE.refresh()  # fail early if the lake is missing
-    app = server.streamable_http_app(streamable_http_path="/mcp", stateless_http=True, json_response=True)
+    app = server.streamable_http_app(
+        streamable_http_path="/mcp", stateless_http=True, json_response=True, transport_security=transport_security()
+    )
     uvicorn.run(app, host=os.environ.get("ITPEA_MCP_HOST", "0.0.0.0"), port=int(os.environ.get("ITPEA_MCP_PORT", "8095")))
 
 

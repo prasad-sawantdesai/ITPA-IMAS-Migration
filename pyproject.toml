@@ -31,6 +31,8 @@ mcp = ["mcp>=2.3,<3", "duckdb>=1.0", "pyarrow>=14", "uvicorn"]
 [project.scripts]
 idsmigration = "itpa_imas_migration.idsmigration:main"
 generate-crosswalk = "itpa_imas_migration.generate_crosswalk:main"
+# Local stdio bridge from an MCP client (Claude Code, ...) to itpea-mcp behind the F5 (itpea-mcp/README.md).
+itpea-mcp-bridge = "itpa_imas_migration.itpea_mcp_bridge:main"
 
 [tool.uv]
 # imas-simdb declares this C-extension backport unconditionally, but it is only

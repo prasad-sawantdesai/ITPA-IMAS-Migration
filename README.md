@@ -95,7 +95,8 @@ To build a lake yourself: `python notebooks/export_lake.py --lake <dir> [--datas
 
 `itpea-mcp/` is an MCP server on the VM that lets AI agents (Claude Code, Claude Desktop, …) list the datasets,
 look up columns, compute statistics, run read-only SQL, fetch pulses and build explorer links, from the same
-typed Parquet tables and `dictionary.json`. See [itpea-mcp/README.md](itpea-mcp/README.md).
+typed Parquet tables and `dictionary.json`. Clients connect through the F5 with `itpea-mcp-bridge`
+(`claude mcp add itpea-mcp -- itpea-mcp-bridge`). See [itpea-mcp/README.md](itpea-mcp/README.md).
 
 ### In GitHub Codespaces
 

@@ -6,8 +6,14 @@ Parquet lake (`../lake`) and reads `/srv/itpa-lake` directly: the typed tables (
 `dictionary.json` (what every column means). It needs no SimDB access, F5 login or IMAS installation.
 
 ```
-MCP client ──(SSH tunnel)── VM 127.0.0.1:8095/mcp ── itpea-mcp container ── /srv/itpa-lake (read-only)
+MCP client ──stdio── itpea-mcp-bridge ──HTTPS + F5 session── F5 ── landing nginx /mcp ── itpea-mcp ── /srv/itpa-lake
+(laptop/SDCC)        (this repo's package)                    (ITER login)    (Docker network)  (container)  (read-only)
 ```
+
+Remote clients use `itpea-mcp-bridge` (`src/itpa_imas_migration/itpea_mcp_bridge.py`), installed with this
+repository's package: the MCP client starts it as a local command, and it forwards the MCP messages to
+`https://itpea-db.iter.org/mcp` with the user's F5 session, the one the SimDB client keeps for the `itpa` remote
+(renewed with `simdb remote itpa version`). No password is stored or asked by the bridge.
 
 ## Tools
 
@@ -33,7 +39,9 @@ The server's instructions (the same guide) are sent to the client when it connec
   returned for the CC BY datasets (`tau_e_hmode`, `p_lh_metal`); `p_lh` and `tau_e_lmode` (no open licence yet)
   are available through `summarize` only. `all` lifts the restriction. Anything a tool returns is sent to the
   AI provider of the client, so set this with the data owners.
-- **Network**: the port is published on the VM's localhost only; clients connect through an SSH tunnel.
+- **Network**: only through the F5 (ITER login) and the landing nginx route `/mcp`, which reaches the container on
+  the `itpea-landing` Docker network. The container's port is published on the VM's localhost only, for `make check`.
+  The server accepts only the expected `Host` headers (DNS-rebinding protection, `ITPEA_MCP_ALLOWED_HOSTS`).
 
 ## Install and use
 
@@ -46,5 +54,6 @@ package the MCP round trip, with Node.js the explorer-link check against the exp
 itpea_mcp/server.py      MCP server: tools, resources, prompt, guide; streamable HTTP at /mcp
 itpea_mcp/lake.py        data layer: in-memory DuckDB over the lake, sandbox, statistics, pulses
 itpea_mcp/links.py       explorer / dashboard / API links (explorer fragment = explore.js stateToHash)
+../src/itpa_imas_migration/itpea_mcp_bridge.py   client side: stdio <-> HTTPS with the F5 session
 Dockerfile, Dockerfile.dockerignore, docker-compose.yml, itpea-mcp.service, itpea-mcp.env.example, Makefile
 ```
