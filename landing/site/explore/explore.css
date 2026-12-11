@@ -2,6 +2,8 @@
    Full-viewport shell: header 48px | toolbar 40px | workspace | status bar 28px; no page-level scrolling. */
 
 html, body.ex-app { height: 100%; overflow: hidden; }
+/* `hidden` must win over the display rules below (filter lists, ranges bar, menus). */
+.ex-app [hidden] { display: none !important; }
 body.ex-app {
   display: grid;
   grid-template-rows: 48px 40px minmax(0, 1fr) 28px;
@@ -134,6 +136,9 @@ body.ex-resizing .ex-plot { pointer-events: none; }
 
 /* ---- data table (virtual rows, sticky header, frozen columns) ---- */
 .ex-grid { flex: 1 1 auto; min-height: 0; overflow: auto; position: relative; font-variant-numeric: tabular-nums; outline: none; }
+/* No scroll anchoring: the browser must not shift scrollTop when rows above the viewport are swapped,
+   otherwise every swap triggers another scroll event and the table keeps scrolling by itself. */
+.ex-grid, .ex-grid * { overflow-anchor: none; }
 .ex-grid__inner { position: relative; }
 .ex-grow { display: flex; height: var(--ex-row-h); align-items: stretch; }
 .ex-grow--head { position: sticky; top: 0; z-index: 4; height: 34px; background: var(--md-default-bg-color); font-weight: 700; }

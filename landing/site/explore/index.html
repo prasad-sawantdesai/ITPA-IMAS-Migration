@@ -52,8 +52,8 @@
       </section>
 
       <section class="ex-section">
-        <h3>Machines <button type="button" class="ex-link" id="ex-machines-all">all</button>
-          <button type="button" class="ex-link" id="ex-machines-none">none</button></h3>
+        <h3>Machines <button type="button" class="ex-link" id="ex-machines-all" title="Select all listed machines">all</button>
+          <button type="button" class="ex-link" id="ex-machines-none" title="Clear all listed machines">none</button></h3>
         <input type="search" id="ex-machine-search" placeholder="Search machines" aria-label="Search machines">
         <div id="ex-machines" class="ex-checklist ex-checklist--scroll"></div>
       </section>
@@ -75,7 +75,7 @@
       <section class="ex-panel ex-panel--plot" id="ex-plot-panel" aria-label="Scatter plot">
         <div class="ex-panel__bar">
           <span class="ex-bar__main">
-          <label class="ex-axis ex-axis--preset" title="One-click views for fusion scientists; changing axes or filters gives a custom view">View <select id="ex-preset"></select></label>
+          <label class="ex-axis ex-axis--preset" title="Change view">View <select id="ex-preset"></select></label>
           <label class="ex-axis">X <select id="ex-x"></select></label>
           <label class="ex-check"><input type="checkbox" id="ex-logx"> log</label>
           <label class="ex-axis">Y <select id="ex-y"></select></label>
@@ -83,7 +83,7 @@
           <label class="ex-axis">Colour <select id="ex-color"></select></label>
           </span>
           <span class="ex-bar__tools">
-          <button type="button" class="ex-btn ex-btn--flat" id="ex-ranges-toggle" aria-expanded="false" title="Axis ranges">Ranges ▾</button>
+          <button type="button" class="ex-btn ex-btn--flat" id="ex-ranges-toggle" aria-expanded="false" aria-controls="ex-ranges" title="Limit the X and Y axes to a min/max range">Axis ranges ▾</button>
           <span class="ex-panel__ctl">
             <button type="button" class="ex-icon" data-panel="plot" data-act="max" title="Maximise plot">▢</button>
             <button type="button" class="ex-icon" data-panel="plot" data-act="min" title="Minimise plot">▁</button>
@@ -96,7 +96,6 @@
             – <input type="number" step="any" id="ex-xmax" placeholder="max" aria-label="X maximum"></span>
           <span>Y range <input type="number" step="any" id="ex-ymin" placeholder="min" aria-label="Y minimum">
             – <input type="number" step="any" id="ex-ymax" placeholder="max" aria-label="Y maximum"></span>
-          <span class="ex-hint">Box or lasso on the plot marks points (not a database selection).</span>
         </div>
         <div class="ex-plot" id="ex-plot"></div>
       </section>

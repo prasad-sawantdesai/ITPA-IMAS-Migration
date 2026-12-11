@@ -21,7 +21,7 @@
   ];
   const DEFAULTS = {
     datasets: null, // null = all datasets in the file
-    machines: [], // empty = all machines
+    machines: null, // null = all machines; an array = exactly those (empty = none)
     sel: "sel", // sel = paper subset | unsel = other slices | all
     q: "",
     x: "ip",
@@ -101,7 +101,7 @@
   function classifier(db, s, ignoreMachines) {
     const d = db.data;
     const datasets = s.datasets ? new Set(s.datasets) : null;
-    const machines = !ignoreMachines && s.machines && s.machines.length ? new Set(s.machines) : null;
+    const machines = !ignoreMachines && s.machines ? new Set(s.machines) : null;
     const q = (s.q || "").trim().toLowerCase();
     const x = d[s.x];
     const y = d[s.y];
@@ -228,7 +228,7 @@
   function stateToHash(s) {
     const p = new URLSearchParams();
     if (s.datasets) p.set("ds", s.datasets.join(","));
-    if (s.machines.length) p.set("m", s.machines.join(","));
+    if (s.machines) p.set("m", s.machines.join(",")); // "m=" = no machine
     for (const k of ["sel", "q", "x", "y", "color"]) if (s[k] !== DEFAULTS[k]) p.set(k, s[k]);
     if (s.logx !== DEFAULTS.logx) p.set("logx", s.logx ? "1" : "0");
     if (s.logy !== DEFAULTS.logy) p.set("logy", s.logy ? "1" : "0");
@@ -239,7 +239,7 @@
 
   function hashToState(hash, db) {
     const p = new URLSearchParams((hash || "").replace(/^#/, ""));
-    const s = Object.assign({}, DEFAULTS, { machines: [] });
+    const s = Object.assign({}, DEFAULTS);
     const known = new Set(db ? db.numeric : []);
     if (p.has("ds")) s.datasets = p.get("ds").split(",").filter(Boolean);
     if (p.has("m")) s.machines = p.get("m").split(",").filter(Boolean);
@@ -317,6 +317,8 @@
     $("ex-center").style.setProperty("--ex-split", layout.split + "%");
     $("ex-left").hidden = !layout.left;
     $("ex-right").hidden = !layout.right;
+    document.querySelector('.ex-resizer--v[data-side="left"]').hidden = !layout.left;
+    document.querySelector('.ex-resizer--v[data-side="right"]').hidden = !layout.right;
     $("ex-toggle-left").setAttribute("aria-pressed", String(layout.left));
     $("ex-toggle-right").setAttribute("aria-pressed", String(layout.right));
     setMode(layout.mode, true);
@@ -497,7 +499,7 @@
     const checked = boxes.filter((b) => b.checked).map((b) => b.value);
     return {
       datasets: ds.length === Object.keys(db.datasets).length ? null : ds,
-      machines: checked.length === boxes.length ? [] : checked,
+      machines: checked.length === boxes.length ? null : checked,
       sel: document.querySelector('input[name="ex-sel"]:checked').value,
       q: $("ex-search").value,
       x: $("ex-x").value,
@@ -515,7 +517,7 @@
 
   function writeControls(s) {
     $("ex-datasets").querySelectorAll("input").forEach((el) => (el.checked = !s.datasets || s.datasets.indexOf(el.value) >= 0));
-    $("ex-machines").querySelectorAll("input").forEach((el) => (el.checked = !s.machines.length || s.machines.indexOf(el.value) >= 0));
+    $("ex-machines").querySelectorAll("input").forEach((el) => (el.checked = !s.machines || s.machines.indexOf(el.value) >= 0));
     document.querySelectorAll('input[name="ex-sel"]').forEach((el) => (el.checked = el.value === s.sel));
     $("ex-search").value = s.q;
     $("ex-x").value = s.x;
@@ -692,7 +694,7 @@
 
   function buildColumns() {
     columns = [
-      { key: "_mark", label: "", title: "Mark the row (interactive marking, not a database selection)", width: 30, frozen: true, fixed: true },
+      { key: "_mark", label: "", title: "Mark this row", width: 30, frozen: true, fixed: true },
       { key: "dataset", label: "Dataset", width: 96, frozen: true },
       { key: "machine", label: "Machine", width: 84, frozen: true },
       { key: "alias", label: "Alias (pulse)", width: 210, frozen: true },
@@ -769,7 +771,10 @@
     grid.querySelector(".ex-grow--head").innerHTML = head;
   }
 
-  function renderRows() {
+  let rendered = ""; // visible range last rendered; scrolling within it changes nothing in the DOM
+  /** Render the rows in (and around) the viewport. Scroll and resize call it without `force` and are no-ops
+   *  while the range is unchanged; content changes (data, marks, current row, columns) pass force = true. */
+  function renderRows(force) {
     if (!db) return;
     const grid = $("ex-grid");
     const rowsEl = grid.querySelector(".ex-grid__rows");
@@ -777,6 +782,9 @@
     const viewport = grid.clientHeight || 600;
     const first = Math.max(0, Math.floor((grid.scrollTop - HEAD_H) / ROW_H) - BUFFER);
     const last = Math.min(tableRows.length, Math.ceil((grid.scrollTop + viewport) / ROW_H) + BUFFER);
+    const range = first + ":" + last + ":" + tableRows.length;
+    if (!force && range === rendered) return;
+    rendered = range;
     grid.querySelector(".ex-grid__pad-top").style.height = first * ROW_H + "px";
     grid.querySelector(".ex-grid__pad-bottom").style.height = (tableRows.length - last) * ROW_H + "px";
     const html = [];
@@ -787,7 +795,7 @@
     }
     rowsEl.innerHTML = tableRows.length
       ? html.join("")
-      : `<div class="ex-empty">${rowsMode === "marked" ? "No marked rows among the matching slices. Mark points with box/lasso on the plot or the row checkboxes." : "No time slices match the filters."}</div>`;
+      : `<div class="ex-empty">${rowsMode === "marked" ? "No marked rows yet. Tick rows in the first column, or drag around points on the plot." : "No time slices match the filters."}</div>`;
   }
 
   function scrollToRow(i) {
@@ -807,7 +815,7 @@
     $("ex-table-count").textContent =
       tableRows.length.toLocaleString() + " time slices · " + countPulses(db, tableRows).toLocaleString() + " pulses";
     renderHead();
-    renderRows();
+    renderRows(true);
     const n = markedVisible().length;
     $("ex-marked-n").textContent = String(n);
     $("ex-export-marked").disabled = n === 0;
@@ -858,7 +866,7 @@
       const move = (e) => {
         layout.widths[key] = Math.max(40, Math.round(startW + e.clientX - startX));
         renderHead();
-        renderRows();
+        renderRows(true);
       };
       const up = () => {
         handle.removeEventListener("pointermove", move);
@@ -988,7 +996,7 @@
     showDetails(i);
     drawOverlays();
     if (from === "plot" || keyboard) scrollToRow(i);
-    renderRows();
+    renderRows(true);
     history.replaceState(null, "", "#" + stateToHash(Object.assign({}, state, { pt: rowKey(db, i) })));
   }
 
@@ -1069,20 +1077,21 @@
       el.addEventListener(el.type === "search" || el.type === "number" ? "input" : "change", onChange);
     });
     $("ex-machine-search").addEventListener("input", updateMachineCounts);
-    $("ex-machines-all").addEventListener("click", () => {
-      $("ex-machines").querySelectorAll("input").forEach((b) => (b.checked = true));
+    // all/none apply to the machines currently listed (all of them unless the machine search is used)
+    const setListed = (on) => {
+      $("ex-machines").querySelectorAll("label").forEach((lab) => {
+        if (!lab.hidden) lab.querySelector("input").checked = on;
+      });
       onChange();
-    });
-    $("ex-machines-none").addEventListener("click", () => {
-      $("ex-machines").querySelectorAll("input").forEach((b) => (b.checked = false));
-      onChange();
-    });
+    };
+    $("ex-machines-all").addEventListener("click", () => setListed(true));
+    $("ex-machines-none").addEventListener("click", () => setListed(false));
     $("ex-ranges-toggle").addEventListener("click", () => toggleRanges());
     $("ex-reset").addEventListener("click", () => {
       current = null;
       sortKey = null;
       $("ex-details").innerHTML = '<p class="ex-hint">Click a point on the plot or a row in the table.</p>';
-      writeControls(Object.assign({}, DEFAULTS, { machines: [] }));
+      writeControls(Object.assign({}, DEFAULTS));
       onChange();
     });
     $("ex-share").addEventListener("click", () => {
@@ -1136,7 +1145,7 @@
       if (current !== null) {
         showDetails(current);
         scrollToRow(current);
-        renderRows();
+        renderRows(true);
       }
     })
     .catch((err) => {
