@@ -1,24 +1,27 @@
 # Build, install and run itpea-mcp (MCP server over the ITPEA Parquet lake) as a systemd service.
 #
-#   sudo make install     build the image, copy to /opt/itpea-mcp, install and start the unit
-#   sudo make update      after `git pull`: rebuild the image and restart
-#   sudo make check       call the server on the VM (initialize + list_datasets)
-#   sudo make status/logs service status, container log
-#   sudo make uninstall   stop, disable and remove the unit (keeps the env file and image)
+#   sudo make install              build the image, copy to /opt/itpea-mcp, configure and start the unit
+#   sudo make update               after `git pull`: rebuild the image and restart
+#   sudo make check                call the server on this machine (initialize + list_datasets)
+#   sudo make status/logs          service status, container log
+#   sudo make uninstall            stop, disable and remove the unit (keeps /etc/itpea-mcp and the image)
 
 SHELL := /bin/sh
 
 NAME ?= itpea-mcp
 optdir ?= /opt/$(NAME)
 etcdir ?= /etc/$(NAME)
+envfile := $(etcdir)/$(NAME).env
 unitdir ?= /etc/systemd/system
 IMAGE ?= itpea-mcp:local
 PORT ?= 8095
+INIT := {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"make-check","version":"0"}}}
+LIST := {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_datasets","arguments":{}}}
 
-.PHONY: help image copy-files install update check status logs uninstall
+.PHONY: help image copy-files config install update check status logs uninstall
 
 help:
-	@sed -n '3,8p' Makefile
+	@sed -n '3,9p' Makefile
 
 # Build context: the repository root (only itpea-mcp/itpea_mcp is sent, see Dockerfile.dockerignore).
 image:
@@ -29,26 +32,27 @@ copy-files:
 	install -m 0644 docker-compose.yml $(optdir)/
 	install -m 0644 $(NAME).service $(unitdir)/
 
-install: image copy-files
+# Configuration (kept if present).
+config:
 	install -d -m 0755 $(etcdir)
-	@if [ ! -f $(etcdir)/$(NAME).env ]; then install -m 0644 $(NAME).env.example $(etcdir)/$(NAME).env; fi
+	@if [ ! -f $(envfile) ]; then install -m 0600 $(NAME).env.example $(envfile); fi
+
+install: image copy-files config
 	systemctl daemon-reload
 	systemctl enable --now $(NAME)
 	@echo "Installed. Check with: sudo make check"
 
-update: image copy-files
+# restart (not reload): the container must start with the current env file
+update: image copy-files config
 	systemctl daemon-reload
-	systemctl reload $(NAME)
+	systemctl restart $(NAME)
 
 check:
-	@curl -s -m 10 -X POST http://127.0.0.1:$(PORT)/mcp -H 'Content-Type: application/json' \
-		-H 'Accept: application/json, text/event-stream' \
-		-d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"make-check","version":"0"}}}' \
-		| head -c 200; echo
-	@curl -s -m 30 -X POST http://127.0.0.1:$(PORT)/mcp -H 'Content-Type: application/json' \
-		-H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-06-18' \
-		-d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_datasets","arguments":{}}}' \
-		| head -c 600; echo
+	printf '%s' '$(INIT)' | curl -s -m 10 -X POST http://127.0.0.1:$(PORT)/mcp -H 'Remote-User-Test: make-check' \
+		-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' --data-binary @- | head -c 200; echo
+	printf '%s' '$(LIST)' | curl -s -m 30 -X POST http://127.0.0.1:$(PORT)/mcp -H 'Remote-User-Test: make-check' \
+		-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-06-18' \
+		--data-binary @- | head -c 400; echo
 
 status:
 	-systemctl status --no-pager $(NAME)

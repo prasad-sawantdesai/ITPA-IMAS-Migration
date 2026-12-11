@@ -7,10 +7,11 @@ services:
     environment:
       ITPEA_MCP_RAW_ROWS: ${ITPEA_MCP_RAW_ROWS:-cc-by}
       ITPEA_PUBLIC_URL: ${ITPEA_PUBLIC_URL:-https://itpea-db.iter.org}
+      ITPEA_MCP_AUTH: ${ITPEA_MCP_AUTH:-login}
     volumes:
       - ${LAKE_DIR:-/srv/itpa-lake}:/lake:ro
     ports:
-      # localhost only (`make check` on the VM); clients come through the F5 and the landing nginx (/mcp)
+      # localhost only (make check); clients come through the landing page
       - "127.0.0.1:${ITPEA_MCP_PORT:-8095}:8095"
     networks: [landing]
     read_only: true
@@ -25,7 +26,6 @@ services:
       retries: 3
     restart: unless-stopped
 
-# The landing nginx forwards https://itpea-db.iter.org/mcp to this container on its Docker network.
 networks:
   landing:
     external: true

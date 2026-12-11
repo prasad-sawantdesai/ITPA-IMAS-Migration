@@ -28,38 +28,94 @@ B0 = "global_quantities.b0.value"
 
 def _table(dataset: str, licence: str, flag: str, rows: list[tuple]) -> pa.Table:
     # rows: (machine, pulse, slice, ip [A], b0 [T], flag)
-    return pa.table({
-        "dataset": [dataset] * len(rows),
-        "simdb_alias": [f"{dataset}/{m}/{p}" for m, p, *_ in rows],
-        "simdb_uuid": [f"{abs(hash((dataset, m, p))):032x}"[:32] for m, p, *_ in rows],
-        "slice": pa.array([s for _, _, s, *_ in rows], pa.int64()),
-        "machine": [m for m, *_ in rows],
-        "pulse": pa.array([p for _, p, *_ in rows], pa.int64()),
-        "time": [1.0 + s for _, _, s, *_ in rows],
-        IP: [ip for *_, ip, _, _ in rows],
-        B0: [b0 for *_, b0, _ in rows],
-        flag: pa.array([f for *_, f in rows], pa.int64()),
-        "license": [licence] * len(rows),
-    })
+    return pa.table(
+        {
+            "dataset": [dataset] * len(rows),
+            "simdb_alias": [f"{dataset}/{m}/{p}" for m, p, *_ in rows],
+            "simdb_uuid": [f"{abs(hash((dataset, m, p))):032x}"[:32] for m, p, *_ in rows],
+            "slice": pa.array([s for _, _, s, *_ in rows], pa.int64()),
+            "machine": [m for m, *_ in rows],
+            "pulse": pa.array([p for _, p, *_ in rows], pa.int64()),
+            "time": [1.0 + s for _, _, s, *_ in rows],
+            IP: [ip for *_, ip, _, _ in rows],
+            B0: [b0 for *_, b0, _ in rows],
+            flag: pa.array([f for *_, f in rows], pa.int64()),
+            "license": [licence] * len(rows),
+        }
+    )
 
 
 @pytest.fixture(scope="module")
 def lake_dir(tmp_path_factory) -> pathlib.Path:
     d = tmp_path_factory.mktemp("lake")
-    pq.write_table(_table("p_lh_metal", "CC BY 4.0", "unmapped.SELEC2024", [
-        ("JET", 1, 0, 2.5e6, 2.7, 1), ("JET", 1, 1, 2.6e6, 2.7, 1), ("JET", 2, 0, -1.0e6, 1.8, 0),
-        ("AUG", 3, 0, 0.8e6, 2.5, 1), ("AUG", 4, 0, 1.0e6, -2.4, 1),
-    ]), d / "p_lh_metal.parquet")
-    pq.write_table(_table("p_lh", "none (publication form pending)", "unmapped.SELEC2007", [
-        ("JET", 10, 0, 3.0e6, 3.0, 1), ("ASDEX", 11, 0, 0.3e6, 2.2, 0),
-    ]), d / "p_lh.parquet")
-    col = lambda c, u, desc, **kw: {"column": c, "unit": u, "type": "float64", "description": desc, "group": "summary", **kw}
-    (d / "dictionary.json").write_text(json.dumps({"datasets": {
-        ds: {"dd_version": "4.1.1", "columns": [
-            col(IP, "A", "Total plasma current (toroidal component).", dd_path="summary/global_quantities/ip/value",
-                source_column="IP", status="mapped_caveat", notes="sign convention not established", filled=1.0),
-            col(B0, "T", "Vacuum toroidal field at R0.", dd_path="summary/global_quantities/b0/value", source_column="BT", status="mapped", filled=1.0),
-        ]} for ds in ("p_lh_metal", "p_lh")}}))
+    pq.write_table(
+        _table(
+            "p_lh_metal",
+            "CC BY 4.0",
+            "unmapped.SELEC2024",
+            [
+                ("JET", 1, 0, 2.5e6, 2.7, 1),
+                ("JET", 1, 1, 2.6e6, 2.7, 1),
+                ("JET", 2, 0, -1.0e6, 1.8, 0),
+                ("AUG", 3, 0, 0.8e6, 2.5, 1),
+                ("AUG", 4, 0, 1.0e6, -2.4, 1),
+            ],
+        ),
+        d / "p_lh_metal.parquet",
+    )
+    pq.write_table(
+        _table(
+            "p_lh",
+            "none (publication form pending)",
+            "unmapped.SELEC2007",
+            [
+                ("JET", 10, 0, 3.0e6, 3.0, 1),
+                ("ASDEX", 11, 0, 0.3e6, 2.2, 0),
+            ],
+        ),
+        d / "p_lh.parquet",
+    )
+    col = lambda c, u, desc, **kw: {
+        "column": c,
+        "unit": u,
+        "type": "float64",
+        "description": desc,
+        "group": "summary",
+        **kw,
+    }
+    (d / "dictionary.json").write_text(
+        json.dumps(
+            {
+                "datasets": {
+                    ds: {
+                        "dd_version": "4.1.1",
+                        "columns": [
+                            col(
+                                IP,
+                                "A",
+                                "Total plasma current (toroidal component).",
+                                dd_path="summary/global_quantities/ip/value",
+                                source_column="IP",
+                                status="mapped_caveat",
+                                notes="sign convention not established",
+                                filled=1.0,
+                            ),
+                            col(
+                                B0,
+                                "T",
+                                "Vacuum toroidal field at R0.",
+                                dd_path="summary/global_quantities/b0/value",
+                                source_column="BT",
+                                status="mapped",
+                                filled=1.0,
+                            ),
+                        ],
+                    }
+                    for ds in ("p_lh_metal", "p_lh")
+                }
+            }
+        )
+    )
     (d / "_manifest.json").write_text(json.dumps({"datasets": {"p_lh_metal": {"synced": "2026-12-11T03:00:00"}}}))
     return d
 
@@ -108,24 +164,29 @@ def test_summarize_matches_pandas(lake, lake_dir):
         lake.summarize(["p_lh_metal"], ["no.such.column"], [], {}, "paper")
 
 
-@pytest.mark.parametrize("sql", [
-    "SELECT * FROM read_csv('/etc/passwd')",
-    "SELECT * FROM read_parquet('/tmp/x.parquet')",
-    "DROP TABLE p_lh_metal",
-    "SELECT 1; SELECT 2",
-    "COPY p_lh_metal TO '/tmp/x.csv'",
-    "INSTALL httpfs",
-    "ATTACH '/tmp/x.db'",
-    "SET enable_external_access = true",
-    "SELECT count(*) FROM p_lh",  # no open licence: not in the query database
-])
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM read_csv('/etc/passwd')",
+        "SELECT * FROM read_parquet('/tmp/x.parquet')",
+        "DROP TABLE p_lh_metal",
+        "SELECT 1; SELECT 2",
+        "COPY p_lh_metal TO '/tmp/x.csv'",
+        "INSTALL httpfs",
+        "ATTACH '/tmp/x.db'",
+        "SET enable_external_access = true",
+        "SELECT count(*) FROM p_lh",  # no open licence: not in the query database
+    ],
+)
 def test_query_sandbox_refuses(lake, sql):
     with pytest.raises(LakeError):
         lake.query(sql, 10)
 
 
 def test_query(lake):
-    r = lake.query(f'SELECT machine, count(*) AS n FROM p_lh_metal WHERE "{IP}" > 0 GROUP BY machine ORDER BY machine', 10)
+    r = lake.query(
+        f'SELECT machine, count(*) AS n FROM p_lh_metal WHERE "{IP}" > 0 GROUP BY machine ORDER BY machine', 10
+    )
     assert r["columns"] == ["machine", "n"] and r["rows"] == [["AUG", 2], ["JET", 2]] and not r["truncated"]
     r = lake.query("SELECT dataset, count(*) FROM slices GROUP BY dataset", 10)
     assert r["rows"] == [["p_lh_metal", 5]]  # the restricted dataset is not in `slices`
@@ -165,17 +226,33 @@ def test_explorer_link_matches_explorer_js():
     sel = {"paper": "sel", "other": "unsel", "all": "all"}
     states = []
     for case in EXPLORER_CASES:
-        s = {"datasets": case.get("datasets"), "machines": case.get("machines"), "sel": sel[case.get("subset", "paper")],
-             "q": case.get("search", ""), "x": links.explorer_key(case.get("x", "ip")), "y": links.explorer_key(case.get("y", "b0")),
-             "color": links.explorer_key(case.get("color", "machine")), "logx": case.get("logx", True), "logy": case.get("logy", True),
-             "xmin": case.get("xmin"), "xmax": case.get("xmax"), "ymin": case.get("ymin"), "ymax": case.get("ymax"), "pt": None}
+        s = {
+            "datasets": case.get("datasets"),
+            "machines": case.get("machines"),
+            "sel": sel[case.get("subset", "paper")],
+            "q": case.get("search", ""),
+            "x": links.explorer_key(case.get("x", "ip")),
+            "y": links.explorer_key(case.get("y", "b0")),
+            "color": links.explorer_key(case.get("color", "machine")),
+            "logx": case.get("logx", True),
+            "logy": case.get("logy", True),
+            "xmin": case.get("xmin"),
+            "xmax": case.get("xmax"),
+            "ymin": case.get("ymin"),
+            "ymax": case.get("ymax"),
+            "pt": None,
+        }
         states.append(s)
     script = (
         f"const C = require({json.dumps(str(REPO / 'landing/site/explore/explore.js'))});"
         "const states = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
         "console.log(JSON.stringify(states.map((s) => C.stateToHash(Object.assign({}, C.DEFAULTS, s)))));"
     )
-    js = json.loads(subprocess.run(["node", "-e", script], input=json.dumps(states), capture_output=True, text=True, check=True).stdout)
+    js = json.loads(
+        subprocess.run(
+            ["node", "-e", script], input=json.dumps(states), capture_output=True, text=True, check=True
+        ).stdout
+    )
     py = [links.explorer_hash(**case) for case in EXPLORER_CASES]
     assert py == js
 
@@ -205,11 +282,8 @@ def test_mcp_round_trip(lake_dir, monkeypatch):
     asyncio.run(run())
 
 
-# ---------------------------------------------------------------- remote access: HTTP server, host check, F5 bridge
+# ---------------------------------------------------------------- HTTP server: access check, host check
 
-import http.server  # noqa: E402
-import os  # noqa: E402
-import pickle  # noqa: E402
 import socket  # noqa: E402
 import threading  # noqa: E402
 import time  # noqa: E402
@@ -225,94 +299,73 @@ def _free_port() -> int:
 
 @pytest.fixture(scope="module")
 def http_url(lake_dir):
-    """itpea-mcp served over streamable HTTP on a local port, as in the container."""
+    """itpea-mcp served over HTTP on a local port as in the container, with the default access check."""
     pytest.importorskip("mcp")
     uvicorn = pytest.importorskip("uvicorn")
     from itpea_mcp import server as srv
+    from itpea_mcp.auth import Auth
 
     srv.LAKE = Lake(lake_dir, "cc-by")
-    app = srv.server.streamable_http_app(streamable_http_path="/mcp", stateless_http=True, json_response=True,
-                                         transport_security=srv.transport_security())
     port = _free_port()
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(srv.http_app(Auth({})), host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     for _ in range(100):
         if server.started:
             break
         time.sleep(0.05)
-    yield f"http://127.0.0.1:{port}/mcp"
+    yield f"http://127.0.0.1:{port}"
     server.should_exit = True
     thread.join(5)
 
 
-INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
-        "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}}
+INIT = {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}},
+}
 HEADERS = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
 
 
+def _user(name: str = "alice") -> dict:
+    from itpea_mcp.auth import Auth
+
+    return {**HEADERS, Auth({}).user_header: name}
+
+
+def test_auth_modes():
+    from itpea_mcp.auth import Auth
+
+    assert Auth({}).mode == "login" and Auth({"ITPEA_MCP_AUTH": "none"}).mode == "none"
+    with pytest.raises(ValueError):
+        Auth({"ITPEA_MCP_AUTH": "other"})
+
+
+def test_http_login_required(http_url):
+    r = requests.post(http_url + "/mcp", json=INIT, headers=HEADERS, timeout=10)
+    assert r.status_code == 401 and "ITER login" in r.json()["error_description"]
+    r = requests.post(http_url + "/mcp", json=INIT, headers=_user(""), timeout=10)
+    assert r.status_code == 401  # blank user
+    r = requests.post(http_url + "/mcp", json=INIT, headers=_user(), timeout=10)
+    assert r.status_code == 200 and r.json()["result"]["serverInfo"]["name"] == "itpea-mcp"
+    call = {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+            "name": "summarize",
+            "arguments": {"columns": [IP], "datasets": ["p_lh_metal"], "group_by": ["machine"]},
+        },
+    }
+    r = requests.post(
+        http_url + "/mcp", json=call, headers={**_user(), "MCP-Protocol-Version": "2025-06-18"}, timeout=10
+    )
+    assert r.status_code == 200 and "time_slices" in r.text
+
+
 def test_http_host_check(http_url):
-    ok = requests.post(http_url, json=INIT, headers=HEADERS, timeout=10)
-    assert ok.status_code == 200 and ok.json()["result"]["serverInfo"]["name"] == "itpea-mcp"
-    public = requests.post(http_url, json=INIT, headers={**HEADERS, "Host": "itpea-db.iter.org"}, timeout=10)
+    public = requests.post(http_url + "/mcp", json=INIT, headers={**_user(), "Host": "itpea-db.iter.org"}, timeout=10)
     assert public.status_code == 200  # as forwarded by the landing nginx
-    foreign = requests.post(http_url, json=INIT, headers={**HEADERS, "Host": "attacker.example"}, timeout=10)
+    foreign = requests.post(http_url + "/mcp", json=INIT, headers={**_user(), "Host": "attacker.example"}, timeout=10)
     assert foreign.status_code in (400, 403, 421)  # DNS-rebinding protection
-
-
-def _cookie_file(tmp_path) -> pathlib.Path:
-    jar = requests.cookies.RequestsCookieJar()
-    jar.set("MRHSession", "test-session", domain="127.0.0.1", path="/")
-    path = tmp_path / "itpa-cookies.pkl"
-    path.write_bytes(pickle.dumps(jar))
-    return path
-
-
-def _bridge_params(url: str, cookies: pathlib.Path):
-    from mcp.client.client import StdioServerParameters
-
-    return StdioServerParameters(command=sys.executable,
-                                 args=["-m", "itpa_imas_migration.itpea_mcp_bridge", "--url", url, "--cookies", str(cookies)],
-                                 env={**os.environ, "PYTHONPATH": os.pathsep.join([str(REPO / "src"), os.environ.get("PYTHONPATH", "")])})
-
-
-def test_bridge_round_trip(http_url, tmp_path):
-    from mcp.client.client import Client
-
-    async def run():
-        async with Client(_bridge_params(http_url, _cookie_file(tmp_path))) as c:
-            assert len((await c.list_tools()).tools) == 6
-            r = await c.call_tool("summarize", {"columns": [IP], "datasets": ["p_lh_metal"], "group_by": ["machine"]})
-            assert not r.is_error and [g["time_slices"] for g in r.structured_content["groups"]] == [2, 2]
-            r = await c.call_tool("query", {"sql": "DROP TABLE p_lh_metal"})
-            assert r.is_error and "SELECT" in r.content[0].text
-
-    asyncio.run(run())
-
-
-class _F5Login(http.server.BaseHTTPRequestHandler):
-    """Stands for the F5 when the session has expired: every request is redirected to its login page."""
-
-    def do_POST(self):  # noqa: N802
-        self.send_response(302)
-        self.send_header("Location", "/my.policy")
-        self.end_headers()
-
-    def log_message(self, *args):
-        pass
-
-
-def test_bridge_expired_session(tmp_path):
-    from itpa_imas_migration.itpea_mcp_bridge import Bridge
-
-    f5 = http.server.HTTPServer(("127.0.0.1", 0), _F5Login)
-    threading.Thread(target=f5.serve_forever, daemon=True).start()
-    try:
-        b = Bridge(f"http://127.0.0.1:{f5.server_port}/mcp", _cookie_file(tmp_path), "itpa")
-        err = b.handle(INIT)["error"]["message"]
-        assert "expired" in err and "simdb remote itpa version" in err
-        assert b.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None  # no answer to notifications
-    finally:
-        f5.shutdown()
-    missing = Bridge("http://127.0.0.1:9/mcp", tmp_path / "none.pkl", "itpa").handle(INIT)
-    assert "missing" in missing["error"]["message"]
