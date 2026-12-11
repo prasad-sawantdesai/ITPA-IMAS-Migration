@@ -81,6 +81,8 @@ body.ex-app {
 .ex-section { padding: 0.4rem 0; border-top: 0.05rem solid var(--ex-border); }
 .ex-section h3 { margin: 0 0 0.3rem; font-size: 0.6rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ex-muted); }
 .ex-section h3 .ex-link { text-transform: none; letter-spacing: 0; font-size: 0.6rem; }
+.ex-info { cursor: help; text-transform: none; color: var(--md-primary-fg-color); font-weight: 400; margin-left: 0.15rem; }
+.ex-info:focus-visible { outline: 2px solid var(--md-accent-fg-color); border-radius: 50%; }
 .ex-section input[type="search"] { width: 100%; box-sizing: border-box; }
 .ex-checklist label { display: flex; align-items: center; gap: 0.3rem; padding: 0.1rem 0; cursor: pointer; }
 .ex-checklist small { margin-left: auto; color: var(--ex-muted); font-variant-numeric: tabular-nums; }
@@ -108,6 +110,8 @@ body.ex-resizing .ex-plot { pointer-events: none; }
 .ex-bar__main > * { min-width: 0; }
 .ex-bar__tools { display: flex; align-items: center; gap: 0.3rem; flex: 0 0 auto; }
 .ex-axis { min-width: 0; }
+.ex-axis--preset { font-weight: 700; padding-right: 0.4rem; border-right: 0.05rem solid var(--ex-border); }
+.ex-axis--preset select { font-weight: 400; }
 .ex-axis select { flex: 0 1 auto; min-width: 4rem; }
 .ex-count--small { overflow: hidden; text-overflow: ellipsis; }
 .ex-ranges input { width: 5rem; }

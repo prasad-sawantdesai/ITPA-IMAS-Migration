@@ -41,6 +41,10 @@
     <!-- Left sidebar: filters -->
     <aside class="ex-side ex-side--left" id="ex-left" aria-label="Filters">
       <h2 class="ex-side__title">Filters</h2>
+      <section class="ex-section">
+        <h3>Pulse</h3>
+        <input type="search" id="ex-search" placeholder="Alias or pulse, e.g. JET/57812" aria-label="Search alias or pulse">
+      </section>
 
       <section class="ex-section">
         <h3>Datasets</h3>
@@ -55,19 +59,14 @@
       </section>
 
       <section class="ex-section">
-        <h3>Time slices</h3>
+        <h3>Time slices <span class="ex-info" id="ex-sel-hint" tabindex="0" role="img" aria-label="About the paper subset">ⓘ</span></h3>
         <div class="ex-segmented ex-segmented--stack" role="radiogroup" aria-label="Database selection criteria">
           <label title="Only the slices each database's reference paper used"><input type="radio" name="ex-sel" value="sel" checked> Paper subset</label>
           <label title="Only the slices outside the paper subset"><input type="radio" name="ex-sel" value="unsel"> Other slices</label>
           <label title="Every slice"><input type="radio" name="ex-sel" value="all"> All slices</label>
         </div>
-        <p class="ex-hint" id="ex-sel-hint"></p>
       </section>
 
-      <section class="ex-section">
-        <h3>Pulse</h3>
-        <input type="search" id="ex-search" placeholder="Alias or pulse, e.g. JET/57812" aria-label="Search alias or pulse">
-      </section>
     </aside>
     <div class="ex-resizer ex-resizer--v" data-side="left" role="separator" aria-orientation="vertical" aria-label="Resize filters" tabindex="0"></div>
 
@@ -76,6 +75,7 @@
       <section class="ex-panel ex-panel--plot" id="ex-plot-panel" aria-label="Scatter plot">
         <div class="ex-panel__bar">
           <span class="ex-bar__main">
+          <label class="ex-axis ex-axis--preset" title="One-click views for fusion scientists; changing axes or filters gives a custom view">View <select id="ex-preset"></select></label>
           <label class="ex-axis">X <select id="ex-x"></select></label>
           <label class="ex-check"><input type="checkbox" id="ex-logx"> log</label>
           <label class="ex-axis">Y <select id="ex-y"></select></label>

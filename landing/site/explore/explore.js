@@ -27,14 +27,47 @@
     x: "ip",
     y: "b0",
     color: "machine",
-    logx: false,
-    logy: false,
+    logx: true, // log-log: Ip spans three orders of magnitude and scaling laws are power laws
+    logy: true,
     xmin: null,
     xmax: null,
     ymin: null,
     ymax: null,
     pt: null, // row shown in the details panel (stable row key)
   };
+
+  /** One-click views (no derived quantities). Each sets the axes, scales, colour and dataset/subset filters;
+   *  the machine and pulse filters are kept. */
+  const PRESETS = {
+    operating: {
+      label: "Operating space: |Ip| vs |B0|",
+      set: { x: "ip", y: "b0", logx: true, logy: true, color: "machine", datasets: null, sel: "sel" },
+    },
+    lh: {
+      label: "L-H threshold: P_loss vs n_e",
+      set: { x: "ne", y: "p_loss", logx: true, logy: true, color: "machine", datasets: ["p_lh", "p_lh_metal"], sel: "sel" },
+    },
+    confinement: {
+      label: "Confinement: τ_E vs |Ip|",
+      set: { x: "ip", y: "tau_e", logx: true, logy: true, color: "machine", datasets: ["tau_e_hmode", "tau_e_lmode"], sel: "sel" },
+    },
+    size: {
+      label: "Machine size: R vs a",
+      set: { x: "a_min", y: "r_geo", logx: false, logy: false, color: "machine", datasets: null, sel: "all" },
+    },
+  };
+
+  /** The preset the state corresponds to (ranges unset), or "" for a custom view. */
+  function matchPreset(s) {
+    if (s.xmin !== null || s.xmax !== null || s.ymin !== null || s.ymax !== null) return "";
+    const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
+    for (const [name, p] of Object.entries(PRESETS)) {
+      const ds = s.datasets ? s.datasets.slice().sort() : null;
+      const pds = p.set.datasets ? p.set.datasets.slice().sort() : null;
+      if (["x", "y", "logx", "logy", "color", "sel"].every((k) => s[k] === p.set[k]) && same(ds, pds)) return name;
+    }
+    return "";
+  }
 
   // ------------------------------------------------------------------ Core (no DOM)
 
@@ -197,8 +230,8 @@
     if (s.datasets) p.set("ds", s.datasets.join(","));
     if (s.machines.length) p.set("m", s.machines.join(","));
     for (const k of ["sel", "q", "x", "y", "color"]) if (s[k] !== DEFAULTS[k]) p.set(k, s[k]);
-    if (s.logx) p.set("logx", "1");
-    if (s.logy) p.set("logy", "1");
+    if (s.logx !== DEFAULTS.logx) p.set("logx", s.logx ? "1" : "0");
+    if (s.logy !== DEFAULTS.logy) p.set("logy", s.logy ? "1" : "0");
     for (const k of ["xmin", "xmax", "ymin", "ymax"]) if (s[k] !== null) p.set(k, String(s[k]));
     if (s.pt) p.set("pt", s.pt);
     return p.toString();
@@ -216,8 +249,8 @@
     if (p.has("color") && (!db || known.has(p.get("color")) || ["machine", "dataset"].indexOf(p.get("color")) >= 0)) {
       s.color = p.get("color");
     }
-    s.logx = p.get("logx") === "1";
-    s.logy = p.get("logy") === "1";
+    if (p.has("logx")) s.logx = p.get("logx") === "1";
+    if (p.has("logy")) s.logy = p.get("logy") === "1";
     for (const k of ["xmin", "xmax", "ymin", "ymax"]) {
       const v = parseFloat(p.get(k));
       s[k] = Number.isFinite(v) ? v : null;
@@ -228,7 +261,7 @@
 
   const Core = {
     esc, prepare, rowKey, filterIndices, explainCounts, machineCounts, countPulses, dashboardUrl, apiUrl,
-    fmt, fmtExact, sortIndices, csvFor, stateToHash, hashToState, DEFAULTS,
+    fmt, fmtExact, sortIndices, csvFor, stateToHash, hashToState, DEFAULTS, PRESETS, matchPreset,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = Core;
   if (typeof document === "undefined") return;
@@ -438,13 +471,20 @@
     $("ex-x").innerHTML = numOptions;
     $("ex-y").innerHTML = numOptions;
     $("ex-color").innerHTML = '<option value="machine">Machine</option><option value="dataset">Dataset</option>' + numOptions;
+    $("ex-preset").innerHTML =
+      Object.entries(PRESETS)
+        .filter(([, p]) => !p.set.datasets || p.set.datasets.every((ds) => ds in db.datasets))
+        .map(([name, p]) => `<option value="${esc(name)}">${esc(p.label)}</option>`)
+        .join("") + '<option value="" disabled>Custom view</option>';
 
-    $("ex-sel-hint").innerHTML =
-      "Paper subset = the slices each database's reference paper used: " +
+    const hint =
+      "Paper subset = the slices each database's reference paper used:\n" +
       Object.entries(db.datasets)
-        .map(([ds, info]) => `${esc(ds)} <code>${esc(info.selection || "none")}</code>`)
-        .join(", ") +
-      ".";
+        .map(([ds, info]) => `${ds}: ${info.selection || "none"}`)
+        .join("\n");
+    $("ex-sel-hint").title = hint;
+    $("ex-sel-hint").setAttribute("aria-label", hint);
+    document.querySelectorAll('input[name="ex-sel"][value="sel"]').forEach((el) => (el.closest("label").title = hint));
   }
 
   function readControls() {
@@ -498,6 +538,14 @@
       lab.classList.toggle("ex-dim", shown === 0);
       lab.hidden = !!q && m.toLowerCase().indexOf(q) < 0;
     });
+  }
+
+  function applyPreset(name) {
+    const p = PRESETS[name];
+    if (!p) return;
+    const keep = readControls();
+    writeControls(Object.assign({}, keep, p.set, { xmin: null, xmax: null, ymin: null, ymax: null }));
+    update();
   }
 
   function toggleRanges(open) {
@@ -1004,6 +1052,7 @@
   function update() {
     state = readControls();
     history.replaceState(null, "", "#" + stateToHash(state));
+    $("ex-preset").value = matchPreset(state);
     filtered = filterIndices(db, state);
     $("ex-count").innerHTML =
       `${filtered.length.toLocaleString()} time slices <small>in ${countPulses(db, filtered).toLocaleString()} pulses</small>`;
@@ -1015,7 +1064,8 @@
 
   function wireFilters() {
     const onChange = () => update();
-    document.querySelectorAll(".ex-side--left input:not(#ex-machine-search), .ex-panel--plot select, .ex-panel--plot input").forEach((el) => {
+    $("ex-preset").addEventListener("change", () => applyPreset($("ex-preset").value));
+    document.querySelectorAll(".ex-side--left input:not(#ex-machine-search), .ex-panel--plot select:not(#ex-preset), .ex-panel--plot input").forEach((el) => {
       el.addEventListener(el.type === "search" || el.type === "number" ? "input" : "change", onChange);
     });
     $("ex-machine-search").addEventListener("input", updateMachineCounts);
