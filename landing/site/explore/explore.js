@@ -448,9 +448,18 @@
     return db.columns.find((c) => c.key === key);
   }
 
+  /** Unit for display: "1e19 m^-3" -> "10¹⁹ m⁻³" (the data and CSV keep the plain form). */
+  function prettyUnit(unit) {
+    const sup = { "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" };
+    const up = (t) => t.split("").map((ch) => sup[ch] || ch).join("");
+    return String(unit || "")
+      .replace(/\b1e(-?\d+)/g, (_, e) => "10" + up(e))
+      .replace(/\^(-?\d+)/g, (_, e) => up(e));
+  }
+
   function axisTitle(key) {
     const c = column(key);
-    return c ? c.label + (c.unit ? " [" + c.unit + "]" : "") : key;
+    return c ? c.label + (c.unit ? " [" + prettyUnit(c.unit) + "]" : "") : key;
   }
 
   function buildControls() {
@@ -755,7 +764,7 @@
         const style = `width:${c.w}px` + (c.frozen ? `;left:${c.left}px` : "");
         const cls = "ex-cell" + (c.num ? " ex-cell--num" : "") + (c.frozen ? " ex-cell--frozen" : "") + (c.lastFrozen ? " ex-cell--frozen-last" : "");
         const arrow = sortKey === c.key ? `<span class="ex-sort">${sortDir === "asc" ? " ▲" : " ▼"}</span>` : "";
-        const unit = c.unit ? `<small>[${esc(c.unit)}]</small>` : c.num || c.key === "_mark" ? "<small>&nbsp;</small>" : "";
+        const unit = c.unit ? `<small>[${esc(prettyUnit(c.unit))}]</small>` : c.num || c.key === "_mark" ? "<small>&nbsp;</small>" : "";
         const resize = c.fixed ? "" : `<span class="ex-col-resize" data-resize="${esc(c.key)}" title="Drag to resize"></span>`;
         return `<div class="${cls}" style="${style}" data-key="${esc(c.key)}" title="${esc(c.title || c.label)}" role="columnheader">` +
           `<span>${esc(c.label)}${arrow}</span>${unit}${resize}</div>`;
@@ -835,7 +844,7 @@
         .map(
           (c) =>
             `<label title="${esc(c.title || c.label)}"><input type="checkbox" data-col="${esc(c.key)}"${c.frozen ? " disabled checked" : hidden.has(c.key) ? "" : " checked"}> ` +
-            `${esc(c.label)}${c.unit ? ` <small>[${esc(c.unit)}]</small>` : ""}${c.frozen ? " <small>(frozen)</small>" : ""}</label>`
+            `${esc(c.label)}${c.unit ? ` <small>[${esc(prettyUnit(c.unit))}]</small>` : ""}${c.frozen ? " <small>(frozen)</small>" : ""}</label>`
         )
         .join("");
   }
@@ -1007,9 +1016,10 @@
     const params = db.columns
       .filter((c) => c.key !== "time")
       .map((c) => {
-        const s = fmtExact(d[c.key][i]);
-        return `<dt title="${esc(c.label)}">${esc(c.label.replace(/ \(.*\)$/, ""))}</dt>` +
-          `<dd class="ex-num">${s === "" ? '<span class="ex-missing">—</span>' : esc(s) + (c.unit ? " " + esc(c.unit) : "")}</dd>`;
+        const v = fmtExact(d[c.key][i]);
+        const full = c.label + (c.unit ? " [" + prettyUnit(c.unit) + "]" : "");
+        return `<dt title="${esc(full)}">${esc(c.label.replace(/ \(.*\)$/, ""))}</dt>` +
+          `<dd class="ex-num" title="${esc(full)}">${v === "" ? '<span class="ex-missing" title="no value in the database">—</span>' : esc(v) + (c.unit ? " " + esc(prettyUnit(c.unit)) : "")}</dd>`;
       })
       .join("");
     const inPlot = filtered.indexOf(i) >= 0;
@@ -1019,7 +1029,7 @@
         <a class="ex-primary" href="${dashboardUrl(d.uuid[i])}" target="_blank" rel="noopener">Open pulse in SimDB dashboard</a>
         <button type="button" id="ex-mark-current">${isMarked ? "Unmark" : "Mark"}</button>
         <a href="${apiUrl(d.uuid[i])}" target="_blank" rel="noopener" title="All metadata of the pulse (SimDB API, JSON)">Metadata JSON</a>
-        <a href="/data/${encodeURIComponent(d.dataset[i])}.parquet" title="Whole dataset table (Parquet)">Dataset table</a>
+        <a href="/data/${encodeURIComponent(d.dataset[i])}.parquet" title="Download the whole ${esc(d.dataset[i])} dataset table (Parquet)" download>Download</a>
       </div>
       <dl>
         <dt>Dataset</dt><dd>${esc(d.dataset[i])}</dd>

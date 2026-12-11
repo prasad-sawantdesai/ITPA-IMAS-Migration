@@ -183,9 +183,11 @@ body.ex-resizing .ex-plot { pointer-events: none; }
 
 /* ---- details sidebar ---- */
 .ex-details__alias { font-size: 0.75rem; font-weight: 700; word-break: break-all; margin: 0.2rem 0 0.5rem; }
-.ex-details dl { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.6rem; margin: 0 0 0.6rem; }
-.ex-details dt { color: var(--ex-muted); }
-.ex-details dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+/* label | value on one line: the value column fits its content and never wraps; long labels are cut with
+   an ellipsis (full name and unit in the tooltip). */
+.ex-details dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.2rem 0.6rem; margin: 0 0 0.6rem; align-items: baseline; }
+.ex-details dt { color: var(--ex-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ex-details dd { margin: 0; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ex-details dd.ex-num { font-family: var(--md-code-font); }
 .ex-details h4 { margin: 0.7rem 0 0.3rem; font-size: 0.6rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ex-muted); }
 .ex-details__buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; margin: 0 0 0.7rem; }
