@@ -169,6 +169,113 @@ def sync(db: Any, ds: str, lake: pathlib.Path, full: bool, previous: dict) -> di
     }
 
 
+EXPLORER_FILE = "explorer.json"
+
+# Columns of the explorer page (landing/site/explore/): key -> (label, unit, scale applied to the lake value,
+# lake column(s) or None for the derived ones below, absolute value?). The same IMAS summary paths in every dataset.
+EXPLORER_COLUMNS = {
+    "time": ("Time", "s", 1.0, ["time"], False),
+    "ip": ("Plasma current |Ip|", "MA", 1e-6, ["global_quantities.ip.value"], True),
+    "b0": ("Toroidal field |B0|", "T", 1.0, ["global_quantities.b0.value"], True),
+    "ne": ("Line-averaged density n_e", "1e19 m^-3", 1e-19, ["line_average.n_e.value"], False),
+    "p_loss": ("Loss power P_loss (P_LH in the L-H databases)", "MW", 1e-6, ["global_quantities.power_loss.value"], False),
+    "w_th": ("Thermal energy W_th", "MJ", 1e-6, ["global_quantities.energy_thermal.value"], False),
+    "tau_e": ("Energy confinement time tau_E", "s", 1.0, ["global_quantities.tau_energy.value"], False),
+    "meff": ("Effective hydrogenic mass m_eff", "u", 1.0, ["volume_average.meff_hydrogenic.value"], False),
+    "zeff": ("Line-averaged Z_eff", "", 1.0, ["line_average.zeff.value"], False),
+    "q95": ("Safety factor |q95|", "", 1.0, ["global_quantities.q_95.value"], True),
+    "kappa": ("Elongation kappa", "", 1.0, ["boundary.elongation.value"], False),
+    "delta": (
+        "Triangularity delta (mean of upper and lower)",
+        "",
+        1.0,
+        ["boundary.triangularity_upper.value", "boundary.triangularity_lower.value"],
+        False,
+    ),
+    "r_geo": ("Major radius R_geo", "m", 1.0, ["boundary.geometric_axis_r.value"], False),
+    "a_min": ("Minor radius a", "m", 1.0, ["boundary.minor_radius.value"], False),
+}
+# Each dataset's own selection flag and the value marking its standard analysis subset (as in the notebooks).
+SELECTION_FLAGS = {
+    sc.P_LH: ("unmapped.SELEC2007", 1),
+    sc.P_LH_METAL: ("unmapped.SELEC2024", 1),
+    sc.TAU_E_HMODE: ("unmapped.SELDB5", 1),
+    sc.TAU_E_LMODE: ("unmapped.SELDB1", 11),  # Kaye et al. 1997 standard subset (tau_e_lmode_analysis)
+}
+
+
+def _round_sig(values: np.ndarray, digits: int = 5) -> list:
+    """Floats rounded to `digits` significant digits (smaller JSON), NaN -> None."""
+    out = []
+    for v in values:
+        if v is None or not np.isfinite(v):
+            out.append(None)
+        else:
+            out.append(float(f"{v:.{digits}g}"))
+    return out
+
+
+def write_explorer(lake: pathlib.Path, manifest: dict) -> None:
+    """<lake>/explorer.json: one row per time slice of every dataset, with the columns of EXPLORER_COLUMNS,
+    for the explorer page. Column-oriented ({"data": {key: [...]}}) and rounded to 5 significant digits."""
+    import pandas as pd
+
+    frames = []
+    for ds in DATASETS:
+        path = lake / f"{ds}.parquet"
+        if not path.exists():
+            continue
+        df = pd.read_parquet(path)
+        out = pd.DataFrame(
+            {
+                "dataset": ds,
+                "machine": df["machine"].astype(str) if "machine" in df else "",
+                "alias": df["simdb_alias"],
+                "uuid": df["simdb_uuid"],
+                "slice": df["slice"],
+            }
+        )
+        for key, (_, _, scale, cols, absolute) in EXPLORER_COLUMNS.items():
+            present = [pd.to_numeric(df[c], errors="coerce") for c in cols if c in df]
+            v = pd.concat(present, axis=1).mean(axis=1) if present else pd.Series(np.nan, index=df.index)
+            v = v * scale
+            out[key] = v.abs() if absolute else v
+        flag, value = SELECTION_FLAGS.get(ds, (None, None))
+        out["selected"] = (pd.to_numeric(df[flag], errors="coerce") == value) if flag in df else False
+        frames.append(out)
+    if not frames:
+        return
+    table = pd.concat(frames, ignore_index=True)
+
+    data = {k: table[k].tolist() for k in ("dataset", "machine", "alias", "uuid")}
+    data["slice"] = table["slice"].astype(int).tolist()
+    data["selected"] = table["selected"].astype(bool).tolist()
+    for key in EXPLORER_COLUMNS:
+        data[key] = _round_sig(table[key].to_numpy(dtype=float))
+    doc = {
+        "generated": datetime.datetime.now().isoformat(timespec="seconds"),
+        "rows": len(table),
+        "columns": [
+            {"key": k, "label": label, "unit": unit, "paths": cols}
+            for k, (label, unit, _, cols, _) in EXPLORER_COLUMNS.items()
+        ],
+        "datasets": {
+            ds: {
+                "selection": "{} = {}".format(SELECTION_FLAGS[ds][0].removeprefix("unmapped."), SELECTION_FLAGS[ds][1])
+                if ds in SELECTION_FLAGS
+                else "",
+                "synced": manifest["datasets"].get(ds, {}).get("synced"),
+            }
+            for ds in table["dataset"].unique()
+        },
+        "data": data,
+    }
+    tmp = lake / f"{EXPLORER_FILE}.tmp"
+    tmp.write_text(json.dumps(doc, separators=(",", ":"), allow_nan=False))
+    tmp.rename(lake / EXPLORER_FILE)
+    print(f"{EXPLORER_FILE}: {len(table)} slices of {table['dataset'].nunique()} datasets")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--lake", required=True, type=pathlib.Path, help="output directory (not in git)")
@@ -191,8 +298,13 @@ def main(argv: list[str] | None = None) -> int:
     manifest["remote"] = db.remote
     manifest["hdf5_from"] = str(db.files_root) if db.files_root else "API download"
     manifest["server_version"] = str(getattr(db.api, "server_version", ""))
+    changed = False
     for ds in args.dataset or DATASETS:
         manifest["datasets"][ds] = sync(db, ds, lake, args.full, manifest["datasets"].get(ds, {}))
+        changed |= bool(manifest["datasets"][ds]["added"] or manifest["datasets"][ds]["removed"])
+
+    if changed or not (lake / EXPLORER_FILE).exists():
+        write_explorer(lake, manifest)
 
     tmp = manifest_path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(manifest, indent=1) + "\n")

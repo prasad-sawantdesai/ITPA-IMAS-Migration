@@ -18,6 +18,8 @@ upload folder (read-only) ──► exporter container (itpa-lake-sync.service, 
   the user `lake-exporter`, so the exporter cannot change SimDB.
 - **HDF5 files** of multi-slice pulses are read in place from SimDB's upload folder, mounted read-only at the path the
   SimDB containers use (`/data/simdb/simulations/<simulation uuid>/`); nothing is downloaded.
+- **Explorer data**: each sync that changed a dataset also writes `explorer.json` (one row per time slice of all
+  datasets, ~15 common summary quantities, each dataset's selection flag), read by the landing page's `/explore/`.
 - **Sync** is incremental by UUID (see `notebooks/export_lake.py`): a re-pushed pulse gets a new UUID and replaces the
   old one; deleted pulses disappear at the next run. Tables are replaced atomically, so `/data/` never serves a
   partial file. `/data/_manifest.json` records when each dataset was synced.

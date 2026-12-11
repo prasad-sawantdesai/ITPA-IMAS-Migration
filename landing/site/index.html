@@ -32,6 +32,7 @@
             <p class="md-nav__title">ITPEA Databases in IMAS</p>
             <ul class="md-nav__list">
               <li><a class="md-nav__link md-nav__link--active" href="/" aria-current="page">Home</a></li>
+              <li><a class="md-nav__link" href="/explore/">Explore the data</a></li>
               <li><a class="md-nav__link" href="/dashboard/">Browse the data</a></li>
               <li><a class="md-nav__link" href="/scenarios/api/">SimDB API</a></li>
               <li><a class="md-nav__link" href="#tables">Parquet tables</a></li>
@@ -64,7 +65,8 @@
             IMAS <code>summary</code> IDS, one SimDB entry per pulse.
           </p>
           <p class="actions">
-            <a class="md-button md-button--primary" href="/dashboard/">Browse the data</a>
+            <a class="md-button md-button--primary" href="/explore/">Explore the data</a>
+            <a class="md-button" href="/dashboard/">Browse the data</a>
             <a class="md-button" href="/scenarios/api/">SimDB API</a>
             <a class="md-button" href="https://github.com/iterorganization/ITPA-IMAS-Migration/blob/main/docs/migration.md">Migration docs</a>
           </p>
@@ -165,6 +167,11 @@ simdb remote itpa list</code></pre>
 
           <section aria-labelledby="tables">
             <h2 id="tables">Parquet tables for analysis</h2>
+            <p>
+              <a href="/explore/">Explore the data</a> shows every time slice of the four databases on one page:
+              filters, a scatter plot of any two quantities (e.g. |I<sub>p</sub>| vs |B<sub>0</sub>|), a table, and a
+              link from each point to its pulse in the SimDB dashboard.
+            </p>
             <p>
               Each database is also available as one Parquet table, one row per time slice, with columns
               named after their IMAS path (e.g. <code>global_quantities.ip.value</code>) or source variable

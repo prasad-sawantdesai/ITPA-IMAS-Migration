@@ -39,6 +39,9 @@ copy-files: $(optdir)
 	install -m 0644 docker-compose.yml docker-compose.https.yml $(optdir)/
 	install -m 0644 site/*.html site/*.css $(optdir)/site/
 	install -m 0644 site/fonts/* $(optdir)/site/fonts/
+	install -d -m 0755 $(optdir)/site/explore/vendor
+	install -m 0644 site/explore/*.html site/explore/*.css site/explore/*.js $(optdir)/site/explore/
+	install -m 0644 site/explore/vendor/* $(optdir)/site/explore/vendor/
 	install -m 0644 nginx/templates/*.template $(optdir)/nginx/templates/
 	install -m 0644 nginx/snippets/*.conf $(optdir)/nginx/snippets/
 	install -m 0644 nginx/https/*.conf $(optdir)/nginx/https/

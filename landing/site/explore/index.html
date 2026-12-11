@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Explore the data · ITPEA Databases in IMAS</title>
+  <meta name="description" content="Interactive view of every time slice of the ITPEA databases: filters, scatter plot, table, links to SimDB.">
+  <link rel="preload" href="../fonts/roboto-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="explore.css">
+</head>
+<body>
+  <header class="md-header">
+    <nav class="md-header__inner md-grid ex-wide" aria-label="Header">
+      <a class="md-header__title" href="/">ITPEA Databases in IMAS</a>
+      <span class="ex-header__page">Explore the data</span>
+    </nav>
+  </header>
+
+  <main class="ex-main">
+    <section class="ex-filters" aria-label="Filters">
+      <fieldset class="ex-group">
+        <legend>Datasets</legend>
+        <div id="ex-datasets" class="ex-checks"></div>
+      </fieldset>
+
+      <fieldset class="ex-group">
+        <legend>Machines</legend>
+        <select id="ex-machines" multiple size="4" aria-label="Machines (none selected = all)"></select>
+        <button type="button" class="ex-link" id="ex-machines-all">all machines</button>
+      </fieldset>
+
+      <fieldset class="ex-group">
+        <legend>Time slices</legend>
+        <div class="ex-segmented" role="radiogroup" aria-label="Selection">
+          <label><input type="radio" name="ex-sel" value="all"> All</label>
+          <label><input type="radio" name="ex-sel" value="sel" checked> Selected</label>
+          <label><input type="radio" name="ex-sel" value="unsel"> Not selected</label>
+        </div>
+        <p class="ex-hint" id="ex-sel-hint"></p>
+        <input type="search" id="ex-search" placeholder="Search alias or pulse, e.g. JET/57812" aria-label="Search alias">
+      </fieldset>
+
+      <fieldset class="ex-group ex-axes">
+        <legend>Plot</legend>
+        <label>X <select id="ex-x"></select></label>
+        <label class="ex-inline"><input type="checkbox" id="ex-logx"> log</label>
+        <span class="ex-range"><input type="number" step="any" id="ex-xmin" placeholder="min" aria-label="X minimum">
+          – <input type="number" step="any" id="ex-xmax" placeholder="max" aria-label="X maximum"></span>
+        <label>Y <select id="ex-y"></select></label>
+        <label class="ex-inline"><input type="checkbox" id="ex-logy"> log</label>
+        <span class="ex-range"><input type="number" step="any" id="ex-ymin" placeholder="min" aria-label="Y minimum">
+          – <input type="number" step="any" id="ex-ymax" placeholder="max" aria-label="Y maximum"></span>
+        <label>Colour <select id="ex-color"></select></label>
+      </fieldset>
+    </section>
+
+    <div class="ex-status">
+      <span id="ex-count">Loading…</span>
+      <span class="ex-actions">
+        <button type="button" id="ex-copy">Copy link to this view</button>
+        <button type="button" id="ex-reset">Reset</button>
+      </span>
+    </div>
+
+    <section class="ex-body">
+      <div id="ex-plot" class="ex-plot" aria-label="Scatter plot"></div>
+      <aside id="ex-panel" class="ex-panel" aria-live="polite">
+        <p class="ex-hint">Click a point (or a table row) to see that time slice and open its pulse in SimDB.
+          Drag a box or lasso on the plot to list those slices in the table.</p>
+      </aside>
+    </section>
+
+    <section class="ex-table-wrap" aria-label="Table">
+      <div class="ex-table-bar">
+        <span id="ex-table-title"></span>
+        <span class="ex-actions">
+          <button type="button" id="ex-clear-sel" hidden>Clear plot selection</button>
+          <button type="button" id="ex-csv">Download CSV</button>
+        </span>
+      </div>
+      <div class="ex-table-scroll"><table id="ex-table"></table></div>
+      <div class="ex-pager">
+        <button type="button" id="ex-prev">‹ Previous</button>
+        <span id="ex-page"></span>
+        <button type="button" id="ex-next">Next ›</button>
+      </div>
+    </section>
+
+    <p class="ex-foot" id="ex-foot"></p>
+  </main>
+
+  <script src="vendor/plotly-4.3.1.min.js"></script>
+  <script src="explore.js"></script>
+</body>
+</html>
