@@ -512,14 +512,20 @@
   fetch(DATA_URL, { credentials: "same-origin" })
     .then((r) => {
       if (!r.ok) throw new Error("HTTP " + r.status);
-      return r.json();
+      return r.json().catch(() => {
+        throw new Error("not JSON, probably a login page");
+      });
+    })
+    .catch((err) => {
+      $("ex-count").textContent = "Could not load " + DATA_URL + " (" + err.message + "). Reload the page to log in again.";
+      throw err;
     })
     .then((doc) => {
       db = prepare(doc);
       buildControls();
       writeControls(hashToState(location.hash, db));
+      update(true); // first draw: Plotly adds .on() to the plot element only once it has plotted
       wire();
-      update(true);
       const synced = Object.entries(db.datasets)
         .map(([ds, info]) => `${ds} ${info.synced ? info.synced.replace("T", " ") : "?"}`)
         .join(" · ");
@@ -528,6 +534,9 @@
         "Values are IMAS summary quantities in the units shown; |Ip|, |B0| and |q95| are absolute values.";
     })
     .catch((err) => {
-      $("ex-count").textContent = "Could not load " + DATA_URL + " (" + err.message + "). Reload the page to log in again.";
+      if (db) {
+        $("ex-count").textContent = "Error in the explorer page: " + err.message;
+        console.error(err);
+      }
     });
 })();
