@@ -14,7 +14,8 @@ etcdir ?= /etc/$(NAME)
 unitdir ?= /etc/systemd/system
 tlsdir ?= $(etcdir)/tls
 TLS_CN ?= itpea-db.iter.org
-TLS_SAN ?= DNS:itpea-db.iter.org,IP:10.154.72.16
+# Add the VM's address if needed: sudo make tls-selfsigned TLS_SAN=DNS:itpea-db.iter.org,IP:<vm-ip>
+TLS_SAN ?= DNS:itpea-db.iter.org
 
 .PHONY: help up down logs copy-files install update uninstall status tls-selfsigned
 

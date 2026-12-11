@@ -38,7 +38,7 @@ Makefile                        install / update / uninstall
 
 Prerequisites: the SimDB server (`simdb-server.service`, port 5000) and dashboard
 (`simdb-dashboard.service`, port 80) are running. The landing page listens on port 8081, so open
-it in the VM firewall and point the F5 for `itpea-db.iter.org` at `10.154.72.16:8081`.
+it in the VM firewall and point the F5 for `itpea-db.iter.org` at `<vm-ip>:8081`.
 (If the F5 points at port 80 instead, visitors land directly on the dashboard.)
 
 ```bash

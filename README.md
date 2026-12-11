@@ -91,6 +91,12 @@ source column, crosswalk status and notes, share filled) and in each file's Parq
 To build a lake yourself: `python notebooks/export_lake.py --lake <dir> [--dataset p_lh_metal]`, then
 `export ITPA_LAKE=<dir>`.
 
+### For AI agents: itpea-mcp
+
+`itpea-mcp/` is an MCP server on the VM that lets AI agents (Claude Code, Claude Desktop, …) list the datasets,
+look up columns, compute statistics, run read-only SQL, fetch pulses and build explorer links, from the same
+typed Parquet tables and `dictionary.json`. See [itpea-mcp/README.md](itpea-mcp/README.md).
+
 ### In GitHub Codespaces
 
 The notebooks also run unchanged in a [GitHub Codespace](https://github.com/codespaces), set up by
