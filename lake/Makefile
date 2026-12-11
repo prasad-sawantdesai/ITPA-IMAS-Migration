@@ -3,7 +3,8 @@
 #   sudo make install     build the image, copy to /opt/itpa-lake, create the lake dir, enable the daily timer
 #   sudo make update      after `git pull`: rebuild the image, reinstall compose file and units
 #   sudo make sync        run an incremental sync now (also what the timer runs)
-#   sudo make full        re-read every pulse (after changing export_lake.py)
+#   sudo make full        re-read every pulse (after changing how pulses are read in export_lake.py)
+#   sudo make rebuild     re-type and re-describe the tables, rewrite explorer.json and dictionary.json (no SimDB)
 #   sudo make status/logs timer, last run, log of the last runs (journal needs root)
 #   sudo make uninstall   disable the timer and remove the units (keeps the lake, env file and image)
 
@@ -19,10 +20,10 @@ SIMDB_REF ?= develop
 # Same arguments as `command` in docker-compose.yml.
 EXPORT_ARGS := --lake /lake --remote itpa-internal --files-root /data/simdb/simulations
 
-.PHONY: help image copy-files env install update sync full status logs uninstall
+.PHONY: help image copy-files env install update sync full rebuild status logs uninstall
 
 help:
-	@sed -n '3,9p' Makefile
+	@sed -n '3,10p' Makefile
 
 # Build context: the repository root (only the files listed in Dockerfile.dockerignore are sent).
 image:
@@ -57,6 +58,9 @@ sync:
 
 full:
 	cd $(optdir) && set -a && . $(envfile) && set +a && docker compose run --rm -T exporter $(EXPORT_ARGS) --full
+
+rebuild:
+	cd $(optdir) && set -a && . $(envfile) && set +a && docker compose run --rm -T exporter $(EXPORT_ARGS) --rebuild
 
 status:
 	-systemctl list-timers $(NAME)-sync.timer --no-pager

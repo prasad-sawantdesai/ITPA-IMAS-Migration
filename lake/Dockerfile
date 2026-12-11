@@ -13,7 +13,9 @@ RUN pip install --no-cache-dir \
     imas-python pandas pyarrow duckdb
 
 WORKDIR /app
-COPY notebooks/_simdb_common.py notebooks/export_lake.py lake/simdb-client.cfg /app/
+COPY notebooks/_simdb_common.py notebooks/export_lake.py notebooks/lake_dictionary.py lake/simdb-client.cfg /app/
+# Crosswalk CSVs (mapping metadata only, no data): column descriptions for the data dictionary.
+COPY resources/mappings/csv/ /app/mappings/
 RUN mkdir -p /app/home && chmod -R a+rX /app && chmod 1777 /app/home
 
 # The container runs as the owner of SimDB's upload folder (LAKE_UID:LAKE_GID), so HOME must not depend on it.
@@ -21,6 +23,7 @@ RUN mkdir -p /app/home && chmod -R a+rX /app && chmod 1777 /app/home
 # mode 0600, i.e. readable only by its owner, which is not known when the image is built.
 ENV HOME=/app/home \
     SIMDB_SITE_CONFIG_PATH=/app/simdb-client.cfg \
+    ITPA_MAPPINGS=/app/mappings \
     PYTHONUNBUFFERED=1 \
     OMP_NUM_THREADS=2 \
     OPENBLAS_NUM_THREADS=2

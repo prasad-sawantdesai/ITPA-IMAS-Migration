@@ -2,4 +2,6 @@
 *
 !notebooks/_simdb_common.py
 !notebooks/export_lake.py
+!notebooks/lake_dictionary.py
+!resources/mappings/csv/*_crosswalk.csv
 !lake/simdb-client.cfg

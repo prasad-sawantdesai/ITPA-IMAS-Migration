@@ -84,6 +84,10 @@ pulses that changed. On the server VM it runs daily and the tables are served at
 df = sc.load_lake(sc.P_LH_METAL)   # $ITPA_LAKE if set, else the server's /data/ (re-downloaded only when changed)
 ```
 
+Every column is described in `https://itpea-db.iter.org/data/dictionary.json` (IMAS DD documentation, unit, type,
+source column, crosswalk status and notes, share filled) and in each file's Parquet metadata:
+`pq.read_schema(path).field(name).metadata`. Both are meant for Python users and AI agents.
+
 To build a lake yourself: `python notebooks/export_lake.py --lake <dir> [--dataset p_lh_metal]`, then
 `export ITPA_LAKE=<dir>`.
 

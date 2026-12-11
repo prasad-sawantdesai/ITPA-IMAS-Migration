@@ -46,6 +46,7 @@ From SDCC or a laptop (through the F5): `sc.load_lake("p_lh_metal")` in a notebo
 | Task | Command |
 |---|---|
 | Sync now (e.g. after an upload) | `sudo make -C lake sync` |
+| Re-type and re-describe the tables, rewrite `explorer.json` / `dictionary.json` (after changing the dictionary, crosswalks or column types; no SimDB access, seconds) | `git pull && sudo make -C lake update && sudo make -C lake rebuild` |
 | Re-read every pulse (after changing `export_lake.py`) | `git pull && sudo make -C lake update && sudo make -C lake full` |
 | Next run, last result | `sudo make -C lake status` |
 | Log of the last runs | `sudo make -C lake logs` |

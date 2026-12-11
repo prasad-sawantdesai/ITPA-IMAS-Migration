@@ -18,6 +18,11 @@ upload folder (read-only) ──► exporter container (itpa-lake-sync.service, 
   the user `lake-exporter`, so the exporter cannot change SimDB.
 - **HDF5 files** of multi-slice pulses are read in place from SimDB's upload folder, mounted read-only at the path the
   SimDB containers use (`/data/simdb/simulations/<simulation uuid>/`); nothing is downloaded.
+- **Typed, self-describing tables**: each table is written with explicit column types (IMAS DD type, or the
+  crosswalk's `csv_dtype` for `unmapped.*`) and each column's description, unit, DD path and source column in the
+  Parquet field metadata (`notebooks/lake_dictionary.py`). The same is written to `dictionary.json` (served at
+  `/data/dictionary.json`, for Python users and AI agents). Descriptions of IMAS columns are the exact DD documentation of the version the data
+  was written with (DD 4.1.1); the crosswalk CSVs are copied into the image for the source columns and notes.
 - **Explorer data**: each sync that changed a dataset also writes `explorer.json` (one row per time slice of all
   datasets, ~15 common summary quantities, each dataset's selection flag), read by the landing page's `/explore/`.
 - **Sync** is incremental by UUID (see `notebooks/export_lake.py`): a re-pushed pulse gets a new UUID and replaces the

@@ -7,6 +7,8 @@ and `slice`. Layout:
     <lake>/_pulses/<dataset>/<uuid>.parquet   one file per pulse, written once (a SimDB entry never changes)
     <lake>/<dataset>.parquet                  all current pulses of the dataset, rebuilt on every sync
     <lake>/_manifest.json                     when, from where, counts, skipped columns, failed pulses
+    <lake>/explorer.json                      data of the /explore/ page
+    <lake>/dictionary.json                    every column described (for Python users and AI agents)
 
 Syncing is incremental: only pulses whose UUID is new on the server are read (re-pushed pulses get a
 new UUID); pulses deleted from the server or marked `replaced_by` are dropped. `--full` re-reads all.
@@ -24,6 +26,7 @@ pd.read_parquet("<lake>/p_lh_metal.parquet").
 import argparse
 import datetime
 import json
+import os
 import pathlib
 import shutil
 import sys
@@ -37,9 +40,13 @@ from imas.ids_defs import EMPTY_FLOAT, EMPTY_INT
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import _simdb_common as sc  # noqa: E402
+import lake_dictionary as ldict  # noqa: E402
 
 DATASETS = (sc.P_LH_METAL, sc.P_LH, sc.TAU_E_HMODE, sc.TAU_E_LMODE)
 RESERVED = ("dataset", "simdb_alias", "simdb_uuid", "slice")  # columns added by this script
+DICTIONARY_FILE = "dictionary.json"
+# Crosswalk CSVs (column descriptions, mapping status); in the exporter image: /app/mappings ($ITPA_MAPPINGS).
+DEFAULT_MAPPINGS = pathlib.Path(__file__).resolve().parent.parent / "resources" / "mappings" / "csv"
 
 
 def flatten(d: dict, prefix: str = "") -> Iterator[tuple[str, Any]]:
@@ -101,7 +108,53 @@ def pulse_table(ds: str, sim: Any, skipped: set[str]) -> pa.Table:
     return pa.table(arrays)
 
 
-def sync(db: Any, ds: str, lake: pathlib.Path, full: bool, previous: dict) -> dict:
+def build_table(ds: str, lake: pathlib.Path, mappings: pathlib.Path) -> int:
+    """<lake>/<ds>.parquet from the pulse files: rows sorted by alias and slice, columns cast to the types of the
+    data dictionary and described in the Parquet field metadata (lake_dictionary). Returns the number of rows."""
+    pulse_dir = lake / "_pulses" / ds
+    out = lake / f"{ds}.parquet"
+    if not any(pulse_dir.glob("*.parquet")):
+        if out.exists():
+            out.unlink()
+        return 0
+    rel = duckdb.sql(
+        f"SELECT * FROM read_parquet('{pulse_dir.as_posix()}/*.parquet', union_by_name = true) ORDER BY simdb_alias, slice"
+    )
+    table = rel.to_arrow_table() if hasattr(rel, "to_arrow_table") else rel.fetch_arrow_table()
+    version = ldict.dd_version_of(table)
+    entries = ldict.build_dictionary(ds, table, ldict.load_crosswalk(mappings, ds), version)
+    table = ldict.apply_schema(table, entries, ds, version)
+    for e in entries:
+        if "type_note" in e:
+            print(f"  {ds}: {e['column']}: {e['type_note']}")
+    tmp = lake / f"{ds}.parquet.tmp"
+    pq.write_table(table, tmp, compression="zstd")
+    tmp.rename(out)  # atomic: /data/ never serves a partial table
+    return table.num_rows
+
+
+def write_dictionary(lake: pathlib.Path, mappings: pathlib.Path, manifest: dict) -> None:
+    """<lake>/dictionary.json: for every dataset table, one entry per column (DD path, exact DD documentation, unit,
+    type, crosswalk source column, status and notes, share of rows with a value), for Python users and AI agents."""
+    doc: dict[str, Any] = {"generated": datetime.datetime.now().isoformat(timespec="seconds"), "datasets": {}}
+    for ds in DATASETS:
+        path = lake / f"{ds}.parquet"
+        if not path.exists():
+            continue
+        table = pq.read_table(path)
+        version = ldict.dd_version_of(table)
+        doc["datasets"][ds] = {
+            "rows": table.num_rows,
+            "dd_version": version,
+            "synced": manifest["datasets"].get(ds, {}).get("synced"),
+            "columns": ldict.build_dictionary(ds, table, ldict.load_crosswalk(mappings, ds), version),
+        }
+    ldict.write_json(lake / DICTIONARY_FILE, doc)
+    n = sum(len(d["columns"]) for d in doc["datasets"].values())
+    print(f"{DICTIONARY_FILE}: {n} columns of {len(doc['datasets'])} datasets")
+
+
+def sync(db: Any, ds: str, lake: pathlib.Path, full: bool, previous: dict, mappings: pathlib.Path) -> dict:
     """Bring <lake>/<ds>.parquet up to date with the server; returns the dataset's manifest entry
     (`previous` is the entry from the last sync, whose skipped keys are kept unless `full`)."""
     pulse_dir = lake / "_pulses" / ds
@@ -136,19 +189,10 @@ def sync(db: Any, ds: str, lake: pathlib.Path, full: bool, previous: dict) -> di
 
     out = lake / f"{ds}.parquet"
     pulse_files = list(pulse_dir.glob("*.parquet"))
-    rows = 0
     if pulse_files and not (added or removed) and out.exists():
-        rows = pq.ParquetFile(out).metadata.num_rows
-    elif pulse_files:
-        tmp = lake / f"{ds}.parquet.tmp"
-        duckdb.sql(
-            f"COPY (SELECT * FROM read_parquet('{pulse_dir.as_posix()}/*.parquet', union_by_name = true) "
-            f"ORDER BY simdb_alias, slice) TO '{tmp.as_posix()}' (FORMAT parquet, COMPRESSION zstd)"
-        )
-        tmp.rename(out)
-        rows = pq.ParquetFile(out).metadata.num_rows
-    elif out.exists():
-        out.unlink()
+        rows = pq.ParquetFile(out).metadata.num_rows  # unchanged: keep the file (and its ETag on /data/)
+    else:
+        rows = build_table(ds, lake, mappings)
 
     print(
         f"{ds}: {len(current)} current entries on the server ({len(entries) - len(current)} replaced), "
@@ -283,6 +327,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dataset", action="append", choices=DATASETS, help="repeatable; default: all four")
     parser.add_argument("--full", action="store_true", help="re-read every pulse instead of only new ones")
     parser.add_argument(
+        "--rebuild",
+        action="store_true",
+        help="rebuild the dataset tables (types, column descriptions), explorer.json and dictionary.json from the "
+        "pulse files already in the lake, without reading SimDB",
+    )
+    parser.add_argument(
+        "--mappings",
+        type=pathlib.Path,
+        default=pathlib.Path(os.environ.get("ITPA_MAPPINGS", DEFAULT_MAPPINGS)),
+        help="directory of the crosswalk CSVs <dataset>_crosswalk.csv (default: $ITPA_MAPPINGS or resources/mappings/csv)",
+    )
+    parser.add_argument(
         "--files-root",
         help="SimDB upload folder mounted locally: read HDF5 files there instead of downloading them "
         "(default: $ITPA_SIMDB_FILES)",
@@ -294,17 +350,27 @@ def main(argv: list[str] | None = None) -> int:
     manifest_path = lake / "_manifest.json"
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"datasets": {}}
 
+    if args.rebuild:  # no SimDB access: re-derive tables, explorer data and dictionary from the pulse files
+        for ds in args.dataset or DATASETS:
+            rows = build_table(ds, lake, args.mappings)
+            print(f"{ds}: rebuilt {rows} rows")
+        write_explorer(lake, manifest)
+        write_dictionary(lake, args.mappings, manifest)
+        return 0
+
     db = sc.get_db(args.remote, args.files_root)
     manifest["remote"] = db.remote
     manifest["hdf5_from"] = str(db.files_root) if db.files_root else "API download"
     manifest["server_version"] = str(getattr(db.api, "server_version", ""))
     changed = False
     for ds in args.dataset or DATASETS:
-        manifest["datasets"][ds] = sync(db, ds, lake, args.full, manifest["datasets"].get(ds, {}))
+        manifest["datasets"][ds] = sync(db, ds, lake, args.full, manifest["datasets"].get(ds, {}), args.mappings)
         changed |= bool(manifest["datasets"][ds]["added"] or manifest["datasets"][ds]["removed"])
 
     if changed or not (lake / EXPLORER_FILE).exists():
         write_explorer(lake, manifest)
+    if changed or not (lake / DICTIONARY_FILE).exists():
+        write_dictionary(lake, args.mappings, manifest)
 
     tmp = manifest_path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(manifest, indent=1) + "\n")
