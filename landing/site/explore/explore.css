@@ -89,6 +89,12 @@ body.ex-app {
 .ex-checklist label { display: flex; align-items: center; gap: 0.3rem; padding: 0.1rem 0; cursor: pointer; }
 .ex-checklist small { margin-left: auto; color: var(--ex-muted); font-variant-numeric: tabular-nums; }
 .ex-checklist--scroll { max-height: 11rem; overflow-y: auto; margin-top: 0.3rem; padding-right: 0.2rem; }
+/* Filters sidebar: the machine list takes the free height, so Time slices sits at the bottom; on short
+   screens the list keeps a minimum height and the sidebar scrolls. */
+.ex-side--left { display: flex; flex-direction: column; }
+.ex-side--left > * { flex-shrink: 0; }
+.ex-section--machines { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 10rem; }
+.ex-section--machines .ex-checklist--scroll { flex: 1 1 0; max-height: none; min-height: 6rem; }
 .ex-checklist .ex-dim { opacity: 0.45; }
 
 .ex-resizer { flex: 0 0 auto; background: var(--ex-border); position: relative; z-index: 3; }
@@ -182,7 +188,8 @@ body.ex-resizing .ex-plot { pointer-events: none; }
 .ex-details dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .ex-details dd.ex-num { font-family: var(--md-code-font); }
 .ex-details h4 { margin: 0.7rem 0 0.3rem; font-size: 0.6rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ex-muted); }
-.ex-details__buttons { display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.6rem; }
+.ex-details__buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; margin: 0 0 0.7rem; }
+.ex-details__buttons .ex-primary { grid-column: 1 / -1; }
 .ex-details__buttons a, .ex-details__buttons button {
   display: block; padding: 0.3rem 0.5rem; border-radius: 0.3rem; text-align: center; text-decoration: none; font: inherit; cursor: pointer;
   border: 0.05rem solid var(--md-primary-fg-color); color: var(--md-primary-fg-color); background: none;

@@ -1015,6 +1015,12 @@
     const inPlot = filtered.indexOf(i) >= 0;
     $("ex-details").innerHTML = `
       <p class="ex-details__alias">${esc(d.alias[i])}</p>
+      <div class="ex-details__buttons">
+        <a class="ex-primary" href="${dashboardUrl(d.uuid[i])}" target="_blank" rel="noopener">Open pulse in SimDB dashboard</a>
+        <button type="button" id="ex-mark-current">${isMarked ? "Unmark" : "Mark"}</button>
+        <a href="${apiUrl(d.uuid[i])}" target="_blank" rel="noopener" title="All metadata of the pulse (SimDB API, JSON)">Metadata JSON</a>
+        <a href="/data/${encodeURIComponent(d.dataset[i])}.parquet" title="Whole dataset table (Parquet)">Dataset table</a>
+      </div>
       <dl>
         <dt>Dataset</dt><dd>${esc(d.dataset[i])}</dd>
         <dt>Machine</dt><dd>${esc(d.machine[i])}</dd>
@@ -1026,12 +1032,7 @@
       ${inPlot ? "" : '<p class="ex-hint">Not on the current plot (filtered out or missing an axis value).</p>'}
       <h4>Plasma parameters</h4>
       <dl>${params}</dl>
-      <div class="ex-details__buttons">
-        <a class="ex-primary" href="${dashboardUrl(d.uuid[i])}" target="_blank" rel="noopener">Open pulse in SimDB dashboard</a>
-        <a href="${apiUrl(d.uuid[i])}" target="_blank" rel="noopener">All metadata (SimDB API, JSON)</a>
-        <button type="button" id="ex-mark-current">${isMarked ? "Unmark this time slice" : "Mark this time slice"}</button>
-        <a href="/data/${encodeURIComponent(d.dataset[i])}.parquet">Whole dataset table (Parquet)</a>
-      </div>`;
+`;
     $("ex-mark-current").addEventListener("click", () => toggleMark([i], !isMarked));
     if (!layout.right) {
       layout.right = true;
