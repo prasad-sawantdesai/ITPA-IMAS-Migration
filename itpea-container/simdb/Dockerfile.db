@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
-# PostgreSQL with the SimDB snapshot (snapshot/simdb.sql.gz, from `make snapshot`), restored on first start and
-# cleaned of personal data (90-sanitize.sql). Only reachable from the other containers of the stack.
+# PostgreSQL with the SimDB snapshot (snapshot/simdb.sql.gz, from `make snapshot`, personal data already removed),
+# restored on first start; 90-sanitize.sql runs again after it, in case of a snapshot made by an older version.
+# Only reachable from the other containers of the stack.
 FROM postgres:17.12-alpine3.23
 ENV POSTGRES_USER=simdb \
     POSTGRES_DB=simdb \

@@ -9,7 +9,7 @@
 #   make stop                   stop it
 #
 # Full stack (compose.yml: + SimDB dashboard, SimDB API with a snapshot of the production SimDB, MCP server):
-#   sudo make snapshot          dump the production SimDB database into snapshot/ (SNAPSHOT_FILES=yes: also copy
+#   sudo make snapshot          dump the production SimDB database into snapshot/, personal data removed (SNAPSHOT_FILES=yes: also copy
 #                               its HDF5 files, for a portable stack; otherwise the VM's upload folder is mounted)
 #   sudo make stack-build       build the stack's images (needs data/ and snapshot/)
 #   sudo make stack-up          start it on http://localhost:$(PORT)/ (first start restores the database: minutes)
@@ -22,7 +22,8 @@ SHELL := /bin/sh
 LAKE ?= /srv/itpa-lake
 DATASETS ?= all          # all four, or dataset names
 IMAGE ?= itpea-container:local
-NAME ?= itpea-container
+# not NAME: that is often set in the environment (the hostname on WSL)
+CONTAINER ?= itpea-container
 PORT ?= 8080
 URL := http://127.0.0.1:$(PORT)
 
@@ -59,20 +60,18 @@ image:
 	docker build -f Dockerfile -t $(IMAGE) ..
 
 run:
-	docker run -d --rm --name $(NAME) -p 127.0.0.1:$(PORT):80 $(IMAGE)
+	docker run -d --rm --name $(CONTAINER) -p 127.0.0.1:$(PORT):80 $(IMAGE)
 	@echo "Open $(URL)/"
 
 check:
 	sh check.sh $(URL)
 
 stop:
-	-docker stop $(NAME)
+	-docker stop $(CONTAINER)
 
 snapshot:
 	install -d -m 0700 snapshot snapshot/files
-	docker exec -i $(SIMDB_PG) pg_dump --username=simdb --dbname=simdb --no-owner --no-privileges \
-		| gzip --best > snapshot/simdb.sql.gz.tmp && mv snapshot/simdb.sql.gz.tmp snapshot/simdb.sql.gz
-	@du -sh snapshot/simdb.sql.gz
+	SIMDB_PG=$(SIMDB_PG) sh simdb/snapshot.sh
 	@du -sh $(SIMDB_UPLOAD_DIR) | sed 's/^/upload folder (HDF5 files): /'
 	@if [ "$(SNAPSHOT_FILES)" = yes ]; then \
 		echo "copying the files (needs that much free space, three times over during the build)"; \

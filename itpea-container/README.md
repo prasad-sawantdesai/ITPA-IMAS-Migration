@@ -74,7 +74,7 @@ the web container publishes a port, and it lets only GET/HEAD through to the das
 ```
 web        itpea-container image with nginx-stack.conf: site, explorer, /data/, and proxies to:
 simdb      SimDB server (published SimDB image, authentication none, snapshot files inside)
-simdb-db   PostgreSQL with the snapshot dump, restored on first start, personal data removed (90-sanitize.sql)
+simdb-db   PostgreSQL with the snapshot dump (personal data already removed), restored on first start
 redis      needed by the SimDB server
 dashboard  SimDB dashboard (image built from SimDB-Dashboard, as on the server)
 mcp        itpea-mcp, no login, with the Parquet tables inside
@@ -100,5 +100,9 @@ enough disk, not on the server. `sudo make stack-save` writes all the stack's im
 `docker load -i itpea-container-stack.tar.gz` and `docker compose -f compose.yml up -d` (with this folder's
 `compose.yml`), then open http://localhost:8080/.
 
-The snapshot holds every entry of the production SimDB. Personal data (watchers' e-mail addresses, uploaders'
-names) is removed when the database is restored; `snapshot/` itself still contains it and stays on the server (mode 0700).
+The snapshot holds every entry of the production SimDB, without personal data: `make snapshot` (`simdb/snapshot.sh`)
+copies the production database into a temporary PostgreSQL container with no network, removes the watchers'
+usernames and e-mail addresses and the uploaders' names there (`simdb/90-sanitize.sql`, `uploaded_by` becomes
+`itpea`), checks that none is left, and only then writes `snapshot/simdb.sql.gz`. So neither the snapshot, the
+stack's database image nor `itpea-container-stack.tar.gz` contains them. `snapshot/` still stays on the server
+(mode 0700) and out of git.
