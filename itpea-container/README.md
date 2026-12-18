@@ -67,13 +67,13 @@ pulled without logging in. Each image records the data release it contains (labe
 
 ## Full stack: everything (compose.yml)
 
-`compose.yml` adds the SimDB dashboard, the SimDB API with a **snapshot of the production SimDB** (all entries
-and their IMAS HDF5 files) and the MCP server, behind the same nginx on one port. No login, read-only: only
+`compose.yml` adds the SimDB dashboard, the SimDB API with a **snapshot of the production SimDB** (all entries,
+metadata only: per-slice values included, no IMAS files) and the MCP server, behind the same nginx on one port. No login, read-only: only
 the web container publishes a port, and it lets only GET/HEAD through to the dashboard and the API.
 
 ```
 web        itpea-container image with nginx-stack.conf: site, explorer, /data/, and proxies to:
-simdb      SimDB server (published SimDB image, authentication none, snapshot files inside)
+simdb      SimDB server (the production SimDB image, authentication none)
 simdb-db   PostgreSQL with the snapshot dump (personal data already removed), restored on first start
 redis      needed by the SimDB server
 dashboard  SimDB dashboard (image built from SimDB-Dashboard, as on the server)
@@ -85,7 +85,7 @@ On the server VM (it has the production SimDB, the dashboard and itpea-mcp image
 ```bash
 cd ~/ITPA-IMAS-Migration/itpea-container
 make data LAKE=/srv/itpa-lake                       # Parquet tables (all four databases)
-sudo make snapshot                                  # production SimDB database dump → snapshot/ (files: mounted)
+sudo make snapshot                                  # production SimDB database → snapshot/, personal data removed
 sudo docker ps --filter name=simdb-systemd-web --format '{{.Image}}'   # the production SimDB image
 sudo make stack-build SIMDB_IMAGE=<that image>      # same SimDB version as production
 sudo make stack-up PORT=8080                        # first start restores the database (minutes)
@@ -93,10 +93,10 @@ make stack-check PORT=8080                          # 200 for site/data/dashboar
 sudo make stack-down
 ```
 
-On the VM the SimDB container reads the production upload folder directly, read-only (`compose.vm.yml`), so no
-copy of the HDF5 files is needed. A portable stack needs them inside the image: `sudo make snapshot
-SNAPSHOT_FILES=yes` copies them, and the build needs about three times their size free; do that on a machine with
-enough disk, not on the server. `sudo make stack-save` writes all the stack's images to `itpea-container-stack.tar.gz`; on another computer:
+The production SimDB image must keep the per-slice values (SimDB with `keep_values`); the dashboard image is given
+with `DASHBOARD_IMAGE` (default `simdb-dashboard:service`). The entries are metadata only, so the database
+snapshot is all the stack needs: no upload folder is mounted or copied. `sudo make stack-save` writes all the
+stack's images to `itpea-container-stack.tar.gz` (about 0.5 GB); on another computer:
 `docker load -i itpea-container-stack.tar.gz` and `docker compose -f compose.yml up -d` (with this folder's
 `compose.yml`), then open http://localhost:8080/.
 
